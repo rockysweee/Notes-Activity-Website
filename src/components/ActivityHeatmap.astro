@@ -1,0 +1,237 @@
+---
+import type { ActivityEvent } from "../lib/types";
+
+interface Props {
+  events: ActivityEvent[];
+  referenceDate: string;
+}
+
+const { events, referenceDate } = Astro.props;
+
+function formatDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+const [ry, rm, rd] = referenceDate.split("-").map(Number);
+const end = new Date(ry, rm - 1, rd);
+const endSaturday = new Date(end);
+endSaturday.setDate(end.getDate() + (6 - end.getDay()));
+
+const totalWeeks = 26;
+const startSunday = new Date(endSaturday);
+startSunday.setDate(endSaturday.getDate() - (totalWeeks * 7 - 1));
+
+const weeks: { date: string; inFuture: boolean }[][] = [];
+const cursor = new Date(startSunday);
+for (let w = 0; w < totalWeeks; w++) {
+  const col: { date: string; inFuture: boolean }[] = [];
+  for (let day = 0; day < 7; day++) {
+    const ds = formatDate(cursor);
+    col.push({ date: ds, inFuture: ds > referenceDate });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  weeks.push(col);
+}
+---
+
+<section
+  id="heatmap-root"
+  class="relative border border-[#121211] bg-[#faf9f5] p-5"
+  data-events={JSON.stringify(events)}
+>
+  <span class="pointer-events-none absolute -left-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
+  <span class="pointer-events-none absolute -right-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
+
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#d6d4cc] pb-3">
+    <div>
+      <div class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#6e6d68]">
+        <span class="inline-block h-2 w-2 bg-[#ff4400]"></span>
+        <span>Activity Heatmap</span>
+      </div>
+      <p id="heatmap-subtitle" class="mt-1 font-mono text-xs text-[#121211]">
+        00 active days logged
+      </p>
+    </div>
+  </div>
+
+  <div class="overflow-x-auto pb-1">
+    <div class="inline-flex gap-1">
+      {weeks.map((week) => (
+        <div class="flex flex-col gap-1">
+          {week.map((cell) =>
+            cell.inFuture ? (
+              <div class="h-3.5 w-3.5 bg-transparent" />
+            ) : (
+              <button
+                type="button"
+                data-hm-date={cell.date}
+                title={`${cell.date}: 0 activities`}
+                class="hm-cell h-3.5 w-3.5 border border-black/5 bg-[#e4e2da] transition-none hover:outline-1 hover:outline-[#121211]"
+              />
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#d6d4cc] pt-2.5 font-mono text-[10px] uppercase tracking-wider text-[#6e6d68]">
+    <span>Click any cell to see what you did that day</span>
+    <div class="flex items-center gap-1">
+      <span>Less</span>
+      <span class="h-3 w-3 border border-black/10 bg-[#e4e2da]" />
+      <span class="h-3 w-3 border border-black/10 bg-[#a7e3b8]" />
+      <span class="h-3 w-3 border border-black/10 bg-[#4cc375]" />
+      <span class="h-3 w-3 border border-black/10 bg-[#1e9b4b]" />
+      <span class="h-3 w-3 border border-black/10 bg-[#0d6b2f]" />
+      <span>More</span>
+    </div>
+  </div>
+
+  <!-- Day Proof Drawer -->
+  <div id="hm-drawer" class="mt-4 hidden border border-[#121211] bg-[#f4f3ee] p-4">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] pb-2">
+      <div class="flex items-center gap-2 font-mono text-xs font-semibold text-[#121211]">
+        <span id="hm-drawer-day-badge" class="bg-[#121211] px-1.5 py-0.5 text-[10px] text-[#faf9f5]">Day</span>
+        <span id="hm-drawer-date"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="hm-copy-x" class="btn-sharp py-0.5 text-[10px]">Copy Post for X</button>
+        <button type="button" id="hm-drawer-close" class="font-mono text-xs text-[#6e6d68] hover:text-[#121211]">[×]</button>
+      </div>
+    </div>
+    <ul id="hm-drawer-list" class="space-y-2 text-xs" />
+  </div>
+</section>
+
+<script>
+  interface ActivityEvent {
+    date: string;
+    type: string;
+    category: string;
+    topicTitle: string;
+    title: string;
+    href: string;
+    weight: number;
+  }
+
+  const root = document.getElementById("heatmap-root");
+  if (root) {
+    const allEvents: ActivityEvent[] = JSON.parse(root.dataset.events || "[]");
+    const cells = root.querySelectorAll<HTMLButtonElement>(".hm-cell");
+    const subtitle = document.getElementById("heatmap-subtitle");
+    const drawer = document.getElementById("hm-drawer");
+    const drawerDate = document.getElementById("hm-drawer-date");
+    const drawerDayBadge = document.getElementById("hm-drawer-day-badge");
+    const drawerList = document.getElementById("hm-drawer-list");
+    const drawerClose = document.getElementById("hm-drawer-close");
+    const copyXBtn = document.getElementById("hm-copy-x");
+
+    let selectedDate: string | null = null;
+
+    const colors = [
+      "bg-[#e4e2da]",
+      "bg-[#a7e3b8]",
+      "bg-[#4cc375]",
+      "bg-[#1e9b4b]",
+      "bg-[#0d6b2f]",
+    ];
+
+    const sortedActiveDates = Array.from(new Set(allEvents.map((e) => e.date))).sort();
+
+    function levelForWeight(w: number): number {
+      if (w <= 0) return 0;
+      if (w === 1) return 1;
+      if (w <= 3) return 2;
+      if (w <= 5) return 3;
+      return 4;
+    }
+
+    function renderGrid() {
+      const byDate = new Map<string, { weight: number; items: ActivityEvent[] }>();
+      for (const ev of allEvents) {
+        const entry = byDate.get(ev.date) ?? { weight: 0, items: [] };
+        entry.weight += ev.weight;
+        entry.items.push(ev);
+        byDate.set(ev.date, entry);
+      }
+
+      if (subtitle) {
+        const n = byDate.size;
+        subtitle.textContent = `${String(n).padStart(2, "0")} active ${n === 1 ? "day" : "days"} · ${allEvents.length} logged updates`;
+      }
+
+      for (const cell of cells) {
+        const d = cell.dataset.hmDate || "";
+        const info = byDate.get(d);
+        const w = info?.weight ?? 0;
+        const c = info?.items.length ?? 0;
+        const lvl = levelForWeight(w);
+        cell.className = `hm-cell h-3.5 w-3.5 border border-black/10 ${colors[lvl]} ${selectedDate === d ? "outline-2 outline-[#ff4400]" : "hover:outline-1 hover:outline-[#121211]"}`;
+        cell.title = `${d}: ${c} ${c === 1 ? "activity" : "activities"}`;
+      }
+
+      if (selectedDate && drawer && drawerDate && drawerList) {
+        const info = byDate.get(selectedDate);
+        const dayIdx = sortedActiveDates.indexOf(selectedDate);
+        if (drawerDayBadge) {
+          drawerDayBadge.textContent =
+            dayIdx !== -1 ? `Day ${String(dayIdx + 1).padStart(2, "0")}` : "Log";
+        }
+        drawerDate.textContent = selectedDate;
+        drawerList.innerHTML = "";
+        if (!info || info.items.length === 0) {
+          drawerList.innerHTML = `<li class="font-mono text-[#6e6d68]">No logged updates on this date.</li>`;
+        } else {
+          for (const item of info.items) {
+            const li = document.createElement("li");
+            li.className = "flex items-center justify-between gap-2 border-b border-[#e3e0d6] pb-1.5 last:border-0 last:pb-0";
+            const badgeCls =
+              item.type === "problem"
+                ? "text-[#0d9448]"
+                : item.type === "code"
+                ? "text-indigo-700"
+                : "text-[#ff4400]";
+            li.innerHTML = `<a href="${item.href}" class="flex items-center gap-2 text-[#121211] hover:underline"><span class="font-mono text-[10px] font-semibold uppercase ${badgeCls}">[${item.type}]</span><span class="font-medium">${item.title}</span></a><span class="shrink-0 border border-[#d6d4cc] bg-[#faf9f5] px-1.5 py-0.5 font-mono text-[10px] text-[#6e6d68]">${item.topicTitle}</span>`;
+            drawerList.appendChild(li);
+          }
+        }
+        drawer.classList.remove("hidden");
+      } else {
+        drawer?.classList.add("hidden");
+      }
+    }
+
+    copyXBtn?.addEventListener("click", async () => {
+      if (!selectedDate) return;
+      const dayItems = allEvents.filter((e) => e.date === selectedDate);
+      const dayIdx = sortedActiveDates.indexOf(selectedDate);
+      const dayLabel = dayIdx !== -1 ? `Day ${dayIdx + 1}` : selectedDate;
+      const lines = dayItems.map((i) => `• ${i.title} (${i.topicTitle})`);
+      const post = `${dayLabel} (${selectedDate}) — rockyswee\n\n${
+        lines.length ? lines.join("\n") : "• Planning & review"
+      }\n\n${window.location.origin}`;
+      await navigator.clipboard.writeText(post);
+      copyXBtn.textContent = "Copied [✓]";
+      setTimeout(() => (copyXBtn.textContent = "Copy Post for X"), 1500);
+    });
+
+    for (const cell of cells) {
+      cell.addEventListener("click", () => {
+        const d = cell.dataset.hmDate || null;
+        selectedDate = selectedDate === d ? null : d;
+        renderGrid();
+      });
+    }
+
+    drawerClose?.addEventListener("click", () => {
+      selectedDate = null;
+      renderGrid();
+    });
+
+    renderGrid();
+  }
+</script>

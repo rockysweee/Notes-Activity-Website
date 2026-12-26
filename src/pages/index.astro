@@ -1,0 +1,168 @@
+---
+import Layout from "../layouts/Layout.astro";
+import ActivityHeatmap from "../components/ActivityHeatmap.astro";
+import {
+  getActivityEvents,
+  getDsaTopics,
+  getSystemDesignTopics,
+  getTodayDateString,
+} from "../lib/content";
+
+const events = getActivityEvents();
+const dsaTopics = getDsaTopics();
+const sdTopics = getSystemDesignTopics();
+const today = getTodayDateString();
+const isDev = import.meta.env.DEV;
+
+const totalSolved = dsaTopics.reduce((acc, t) => acc + t.solvedCount, 0);
+const totalProblems = dsaTopics.reduce((acc, t) => acc + t.totalProblems, 0);
+const activeDays = new Set(events.map((e) => e.date)).size;
+
+const activeDsa = dsaTopics.filter(
+  (t) => t.status === "Learning" || t.status === "Needs Revision"
+);
+const activeSd = sdTopics.filter(
+  (t) => t.status === "Learning" || t.status === "Needs Revision"
+);
+---
+
+<Layout title="rockyswee" showFooter={true}>
+  <div class="space-y-10">
+    <!-- Editorial Masthead -->
+    <section class="relative border border-[#121211] bg-[#faf9f5] p-6">
+      <span class="pointer-events-none absolute -left-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
+      <span class="pointer-events-none absolute -right-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
+
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] pb-3 font-mono text-[11px]">
+        <div class="flex flex-wrap items-center gap-3 text-[#6e6d68]">
+          <span class="bg-[#121211] px-2 py-0.5 text-[#faf9f5]">
+            Day {String(activeDays).padStart(2, "0")}
+          </span>
+          <span>Solved: {totalSolved}/{totalProblems}</span>
+          <span>System Design: {sdTopics.length}</span>
+        </div>
+        <span class="text-[#ff4400]">● Live</span>
+      </div>
+
+      <h1 class="text-3xl font-bold tracking-tight text-[#121211] md:text-4xl">
+        Notes & Activity Tracker
+      </h1>
+      <blockquote class="mt-3 max-w-2xl border-l-2 border-[#ff4400] pl-3 text-sm italic leading-relaxed text-[#464541]">
+        "Continuous setbacks starve your love for the game."
+        <span class="ml-1.5 not-italic font-mono text-xs text-[#6e6d68]">— rockyswee</span>
+      </blockquote>
+    </section>
+
+    <!-- Activity Heatmap -->
+    <ActivityHeatmap events={events} referenceDate={today} />
+
+    <!-- Active Tracks -->
+    <section>
+      <div class="mb-3 flex items-center justify-between border-b border-[#121211] pb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#121211]">
+        <span>Active Tracks</span>
+        <span class="text-[#6e6d68]">{activeDsa.length + activeSd.length} in progress</span>
+      </div>
+
+      {activeDsa.length === 0 && activeSd.length === 0 ? (
+        <div class="border border-dashed border-[#9c9a92] bg-[#faf9f5] px-6 py-10 text-center">
+          <p class="font-mono text-xs font-semibold uppercase text-[#121211]">
+            No active topics yet
+          </p>
+          <p class="mt-1.5 text-xs text-[#6e6d68]">
+            {isDev
+              ? 'Click [+] next to DSA or System Design in the left rail to start your first page.'
+              : "Active study tracks will appear here once published."}
+          </p>
+        </div>
+      ) : (
+        <div class="grid gap-4 sm:grid-cols-2">
+          {activeDsa.slice(0, 4).map((topic) => (
+            <a
+              href={`/dsa/${topic.slug}/notes`}
+              class="group flex flex-col justify-between border border-[#121211] bg-[#faf9f5] p-4 transition-colors hover:bg-[#121211] hover:text-[#faf9f5]"
+            >
+              <div>
+                <div class="mb-2 flex items-center justify-between font-mono text-[10px]">
+                  <span class="border border-current px-1.5 py-0.5">DSA</span>
+                  <span class="uppercase text-[#ff4400]">{topic.status}</span>
+                </div>
+                <h3 class="text-base font-bold tracking-tight">{topic.title}</h3>
+                <p class="mt-1 line-clamp-2 text-xs text-[#6e6d68] group-hover:text-[#d6d4cc]">
+                  {topic.summary}
+                </p>
+              </div>
+              <div class="mt-4 flex items-center justify-between border-t border-[#d6d4cc] pt-2.5 font-mono text-[11px] group-hover:border-[#464541]">
+                <span>{topic.solvedCount}/{topic.totalProblems} solved</span>
+                <span>Open [→]</span>
+              </div>
+            </a>
+          ))}
+
+          {activeSd.slice(0, 4).map((topic) => (
+            <a
+              href={`/system-design/${topic.slug}`}
+              class="group flex flex-col justify-between border border-[#121211] bg-[#faf9f5] p-4 transition-colors hover:bg-[#121211] hover:text-[#faf9f5]"
+            >
+              <div>
+                <div class="mb-2 flex items-center justify-between font-mono text-[10px]">
+                  <span class="border border-current px-1.5 py-0.5">System Design</span>
+                  <span class="uppercase text-[#ff4400]">{topic.status}</span>
+                </div>
+                <h3 class="text-base font-bold tracking-tight">{topic.title}</h3>
+                <p class="mt-1 line-clamp-2 text-xs text-[#6e6d68] group-hover:text-[#d6d4cc]">
+                  {topic.summary}
+                </p>
+              </div>
+              <div class="mt-4 flex items-center justify-between border-t border-[#d6d4cc] pt-2.5 font-mono text-[11px] group-hover:border-[#464541]">
+                <span>{topic.lastPracticed || "Draft"}</span>
+                <span>Open [→]</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+
+    <!-- Chronological Feed -->
+    <section>
+      <div class="mb-3 flex items-center justify-between border-b border-[#121211] pb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#121211]">
+        <span>Recent Activity</span>
+        <span class="text-[#6e6d68]">Latest {Math.min(events.length, 10)}</span>
+      </div>
+
+      {events.length === 0 ? (
+        <div class="border border-dashed border-[#9c9a92] bg-[#faf9f5] px-6 py-8 text-center font-mono text-xs text-[#6e6d68]">
+          No activity logged yet
+        </div>
+      ) : (
+        <div class="divide-y divide-[#d6d4cc] border border-[#121211] bg-[#faf9f5]">
+          {events.slice(0, 10).map((ev) => (
+            <a
+              href={ev.href}
+              class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-[#eceae3]"
+            >
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span class={`font-mono text-[10px] font-semibold uppercase ${
+                  ev.type === "problem"
+                    ? "text-[#0d9448]"
+                    : ev.type === "code"
+                    ? "text-indigo-700"
+                    : "text-[#ff4400]"
+                }`}>
+                  [{ev.type}]
+                </span>
+                <span class="truncate font-medium text-[#121211]">{ev.title}</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                <span class="hidden border border-[#d6d4cc] bg-[#f4f3ee] px-1.5 py-0.5 text-[10px] text-[#6e6d68] sm:inline">
+                  {ev.topicTitle}
+                </span>
+                <span class="text-[#6e6d68]">{ev.date}</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>

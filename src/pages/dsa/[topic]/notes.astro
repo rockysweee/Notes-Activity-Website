@@ -1,0 +1,39 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import DsaHeader from "../../../components/DsaHeader.astro";
+import NotesEditor from "../../../components/NotesEditor.astro";
+import { getDsaTopic, getDsaTopics } from "../../../lib/content";
+import { renderMarkdown } from "../../../lib/markdown";
+
+export function getStaticPaths() {
+  return getDsaTopics().map((t) => ({ params: { topic: t.slug } }));
+}
+
+const { topic: slug } = Astro.params;
+const topic = getDsaTopic(slug!);
+if (!topic) return Astro.redirect("/");
+
+const isDev = import.meta.env.DEV;
+const htmlContent = renderMarkdown(topic.content);
+---
+
+<Layout title={`${topic.title} — Notes | rockyswee`}>
+  <DsaHeader topic={topic} activeTab="notes">
+    {isDev && (
+      <button slot="action" type="button" id="edit-notes-btn" class="btn-sharp">
+        Edit Notes
+      </button>
+    )}
+  </DsaHeader>
+
+  <article id="notes-rendered" class="prose-archival border border-[#d6d4cc] bg-[#faf9f5] p-6 md:p-8" set:html={htmlContent} />
+
+  {isDev && (
+    <NotesEditor
+      endpoint={`/api/dsa/${topic.slug}`}
+      initialContent={topic.content}
+      initialStatus={topic.status}
+      initialSummary={topic.summary}
+    />
+  )}
+</Layout>

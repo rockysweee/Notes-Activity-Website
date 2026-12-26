@@ -1,0 +1,483 @@
+---
+import "../styles/global.css";
+import FooterHorizon from "../components/FooterHorizon.astro";
+import { getSearchIndex, getSidebarData } from "../lib/content";
+
+interface Props {
+  title?: string;
+  showFooter?: boolean;
+}
+
+const { title = "rockyswee", showFooter = false } = Astro.props;
+const sidebar = getSidebarData();
+const searchItems = getSearchIndex();
+const isDev = import.meta.env.DEV;
+const pathname = Astro.url.pathname;
+
+const statusMarks: Record<string, { char: string; cls: string }> = {
+  Solid: { char: "■", cls: "text-[#0d9448]" },
+  Learning: { char: "◧", cls: "text-[#ff4400]" },
+  "Needs Revision": { char: "◩", cls: "text-amber-600" },
+  "Not Started": { char: "□", cls: "text-[#9c9a92]" },
+};
+---
+
+<!doctype html>
+<html lang="en" class="h-full antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+  </head>
+  <body class="min-h-full bg-[#f4f3ee] text-[#121211]">
+    <div class="flex min-h-screen">
+      <!-- Architectural Left Rail -->
+      <aside id="desktop-sidebar" class="hidden w-64 shrink-0 border-r border-[#d6d4cc] bg-[#eceae3] md:flex md:flex-col">
+        <div class="sticky top-0 flex h-screen flex-col justify-between">
+          <div class="flex-1 overflow-y-auto px-3 py-4">
+            <!-- Brand with 1-bit pixel R mark -->
+            <div class="mb-4 flex items-center justify-between border-b border-[#d6d4cc] pb-3">
+              <a href="/" class="flex items-center gap-2 font-mono text-xs font-semibold tracking-tight text-[#121211]">
+                <svg class="h-5 w-5 shrink-0" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                  <rect width="16" height="16" fill="#121211" />
+                  <rect x="3" y="3" width="2" height="10" fill="#faf9f5" />
+                  <rect x="5" y="3" width="4" height="2" fill="#faf9f5" />
+                  <rect x="9" y="5" width="2" height="2" fill="#faf9f5" />
+                  <rect x="5" y="7" width="4" height="2" fill="#faf9f5" />
+                  <rect x="8" y="9" width="2" height="2" fill="#faf9f5" />
+                  <rect x="9" y="11" width="2" height="2" fill="#faf9f5" />
+                  <rect x="12" y="11" width="2" height="2" fill="#ff4400" class="pixel-cursor" />
+                </svg>
+                <span>rockyswee</span>
+              </a>
+              <button type="button" id="collapse-sidebar-btn" class="px-1 font-mono text-xs text-[#6e6d68] hover:text-[#121211]" title="Collapse rail">
+                [×]
+              </button>
+            </div>
+
+            <!-- Search Trigger -->
+            <button
+              type="button"
+              id="open-search-btn"
+              class="mb-4 flex w-full items-center justify-between border border-[#d6d4cc] bg-[#faf9f5] px-2.5 py-1.5 font-mono text-[11px] text-[#6e6d68] transition-colors hover:border-[#121211] hover:text-[#121211]"
+            >
+              <span>Search</span>
+              <span class="border border-[#d6d4cc] bg-[#eceae3] px-1 text-[10px]">^K</span>
+            </button>
+
+            <!-- Home -->
+            <a
+              href="/"
+              class={`mb-5 flex items-center justify-between border px-2.5 py-1.5 font-mono text-xs transition-colors ${
+                pathname === "/"
+                  ? "border-[#121211] bg-[#121211] text-[#faf9f5]"
+                  : "border-transparent text-[#121211] hover:border-[#d6d4cc] hover:bg-[#faf9f5]"
+              }`}
+            >
+              <span>Home</span>
+              <span class={pathname === "/" ? "text-[#ff4400]" : "text-[#0d9448]"}>●</span>
+            </a>
+
+            <!-- DSA Section -->
+            <div class="mb-5">
+              <div class="mb-1.5 flex items-center justify-between border-b border-[#d6d4cc] pb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#6e6d68]">
+                <span>DSA</span>
+                {isDev && (
+                  <button
+                    type="button"
+                    data-new-kind="dsa"
+                    class="new-topic-trigger px-1 text-xs text-[#121211] hover:bg-[#121211] hover:text-[#faf9f5]"
+                    title="Add DSA topic"
+                  >[+]</button>
+                )}
+              </div>
+
+              {sidebar.dsaTopics.length === 0 ? (
+                <p class="px-1 py-1.5 font-mono text-[11px] text-[#9c9a92]">Empty</p>
+              ) : (
+                <div class="space-y-0.5">
+                  {sidebar.dsaTopics.map((topic) => {
+                    const isTopicActive = pathname.startsWith(`/dsa/${topic.slug}`);
+                    const mark = statusMarks[topic.status] || statusMarks["Learning"];
+                    return (
+                      <details open={isTopicActive} class="group">
+                        <summary class={`flex cursor-pointer list-none items-center justify-between px-1.5 py-1 text-xs transition-colors ${
+                          isTopicActive ? "font-semibold text-[#121211]" : "text-[#464541] hover:bg-[#e3e0d6] hover:text-[#121211]"
+                        }`}>
+                          <span class="flex items-center gap-1.5 truncate">
+                            <span class="font-mono text-[9px] text-[#6e6d68] transition-transform group-open:rotate-90">▶</span>
+                            <span class={`font-mono text-[11px] ${mark.cls}`}>{mark.char}</span>
+                            <span class="truncate">{topic.title}</span>
+                          </span>
+                        </summary>
+                        <div class="ml-3 space-y-0.5 border-l border-[#d6d4cc] py-0.5 pl-2 font-mono text-[11px]">
+                          <a
+                            href={`/dsa/${topic.slug}/notes`}
+                            class={`block px-2 py-1 ${
+                              pathname === `/dsa/${topic.slug}/notes`
+                                ? "bg-[#121211] text-[#faf9f5]"
+                                : "text-[#464541] hover:bg-[#e3e0d6]"
+                            }`}
+                          >Notes</a>
+                          <a
+                            href={`/dsa/${topic.slug}/problems`}
+                            class={`flex items-center justify-between px-2 py-1 ${
+                              pathname === `/dsa/${topic.slug}/problems`
+                                ? "bg-[#121211] text-[#faf9f5]"
+                                : "text-[#464541] hover:bg-[#e3e0d6]"
+                            }`}
+                          >
+                            <span>Problem Tracker</span>
+                            <span class="text-[10px] opacity-75">{topic.solvedCount}/{topic.totalProblems}</span>
+                          </a>
+                          <a
+                            href={`/dsa/${topic.slug}/code`}
+                            class={`flex items-center justify-between px-2 py-1 ${
+                              pathname === `/dsa/${topic.slug}/code`
+                                ? "bg-[#121211] text-[#faf9f5]"
+                                : "text-[#464541] hover:bg-[#e3e0d6]"
+                            }`}
+                          >
+                            <span>Code</span>
+                            <span class="text-[10px] opacity-75">{topic.codeCount}</span>
+                          </a>
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <!-- System Design Section -->
+            <div>
+              <div class="mb-1.5 flex items-center justify-between border-b border-[#d6d4cc] pb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#6e6d68]">
+                <span>System Design</span>
+                {isDev && (
+                  <button
+                    type="button"
+                    data-new-kind="system-design"
+                    class="new-topic-trigger px-1 text-xs text-[#121211] hover:bg-[#121211] hover:text-[#faf9f5]"
+                    title="Add System Design topic"
+                  >[+]</button>
+                )}
+              </div>
+
+              {sidebar.systemDesignTopics.length === 0 ? (
+                <p class="px-1 py-1.5 font-mono text-[11px] text-[#9c9a92]">Empty</p>
+              ) : (
+                <div class="space-y-0.5">
+                  {sidebar.systemDesignTopics.map((topic) => {
+                    const href = `/system-design/${topic.slug}`;
+                    const active = pathname === href;
+                    const mark = statusMarks[topic.status] || statusMarks["Learning"];
+                    return (
+                      <a
+                        href={href}
+                        class={`flex items-center gap-1.5 px-2 py-1.5 text-xs transition-colors ${
+                          active
+                            ? "bg-[#121211] font-medium text-[#faf9f5]"
+                            : "text-[#464541] hover:bg-[#e3e0d6] hover:text-[#121211]"
+                        }`}
+                      >
+                        <span class={`font-mono text-[11px] ${active ? "text-[#ff4400]" : mark.cls}`}>{mark.char}</span>
+                        <span class="truncate">{topic.title}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div class="border-t border-[#d6d4cc] px-3 py-2.5 font-mono text-[10px] text-[#6e6d68]">
+            {isDev ? (
+              <span class="flex items-center gap-1.5">
+                <span class="inline-block h-2 w-2 bg-[#0d9448]"></span>
+                <span>Local Write Mode</span>
+              </span>
+            ) : (
+              <span>rockyswee</span>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Column -->
+      <div class="bg-arch-grid flex min-w-0 flex-1 flex-col">
+        <header class="sticky top-0 z-20 flex items-center justify-between border-b border-[#d6d4cc] bg-[#faf9f5]/95 px-4 py-2 backdrop-blur-xs md:px-8">
+          <div class="flex items-center gap-3 font-mono text-xs">
+            <button type="button" id="expand-sidebar-btn" class="hidden border border-[#d6d4cc] bg-[#eceae3] px-2 py-0.5 text-[#121211] hover:bg-[#121211] hover:text-[#faf9f5]" title="Open rail">[MENU]</button>
+            <button type="button" id="mobile-menu-btn" class="border border-[#d6d4cc] bg-[#eceae3] px-2 py-0.5 text-[#121211] md:hidden" aria-label="Menu">[MENU]</button>
+            <span class="text-[#6e6d68]">
+              ~/{pathname === "/" ? "home" : pathname.slice(1)}
+            </span>
+          </div>
+          <div class="flex items-center gap-2 font-mono text-[11px]">
+            {isDev && (
+              <span class="border border-[#0d9448] bg-[#faf9f5] px-2 py-0.5 text-[#0d9448]">
+                Edit Mode
+              </span>
+            )}
+          </div>
+        </header>
+
+        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-10 md:py-10">
+          <slot />
+        </main>
+
+        {showFooter && <FooterHorizon />}
+      </div>
+    </div>
+
+    <!-- Mobile Drawer -->
+    <div id="mobile-drawer" class="fixed inset-0 z-40 hidden bg-black/35 md:hidden">
+      <div class="h-full w-72 overflow-y-auto border-r border-[#121211] bg-[#eceae3] p-4 font-mono text-xs">
+        <div class="mb-4 flex items-center justify-between border-b border-[#d6d4cc] pb-2">
+          <a href="/" class="font-semibold text-[#121211]">rockyswee</a>
+          <button type="button" id="mobile-drawer-close" class="text-[#6e6d68]">[×]</button>
+        </div>
+        <div class="space-y-4">
+          <a href="/" class="block py-1 hover:underline">Home</a>
+          <div>
+            <div class="mb-1 text-[10px] font-semibold uppercase text-[#6e6d68]">DSA</div>
+            {sidebar.dsaTopics.map((t) => (
+              <div class="mb-1.5">
+                <div class="font-semibold">{t.title}</div>
+                <div class="ml-2 border-l border-[#d6d4cc] pl-2 text-[11px] space-y-0.5">
+                  <a href={`/dsa/${t.slug}/notes`} class="block py-0.5">Notes</a>
+                  <a href={`/dsa/${t.slug}/problems`} class="block py-0.5">Problem Tracker</a>
+                  <a href={`/dsa/${t.slug}/code`} class="block py-0.5">Code</a>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div class="mb-1 text-[10px] font-semibold uppercase text-[#6e6d68]">System Design</div>
+            {sidebar.systemDesignTopics.map((t) => (
+              <a href={`/system-design/${t.slug}`} class="block py-1 hover:underline">{t.title}</a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Search Modal -->
+    <div
+      id="search-modal"
+      class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-4 pt-20"
+      data-items={JSON.stringify(searchItems)}
+    >
+      <div class="w-full max-w-lg border border-[#121211] bg-[#faf9f5]">
+        <div class="flex items-center gap-2 border-b border-[#d6d4cc] px-3.5 py-2.5 font-mono">
+          <span class="text-xs text-[#ff4400]">&gt;</span>
+          <input
+            id="search-input"
+            placeholder="Search topics, problems, code..."
+            class="w-full bg-transparent text-xs text-[#121211] placeholder:text-[#9c9a92] focus:outline-none"
+          />
+          <button type="button" id="search-close-btn" class="text-xs text-[#6e6d68] hover:text-[#121211]">[ESC]</button>
+        </div>
+        <div id="search-results" class="max-h-80 overflow-y-auto divide-y divide-[#e3e0d6]"></div>
+      </div>
+    </div>
+
+    <!-- Create Topic Modal -->
+    <div id="new-topic-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+      <form id="new-topic-form" class="w-full max-w-md border border-[#121211] bg-[#faf9f5] p-5">
+        <div class="mb-4 flex items-center justify-between border-b border-[#d6d4cc] pb-2">
+          <h3 id="new-topic-heading" class="font-mono text-xs font-semibold uppercase tracking-wider">New Topic</h3>
+          <button type="button" id="new-topic-close" class="font-mono text-xs text-[#6e6d68]">[×]</button>
+        </div>
+        <div class="space-y-3">
+          <div>
+            <label class="mb-1 block font-mono text-[11px] uppercase text-[#6e6d68]">Title</label>
+            <input id="new-topic-title" required class="w-full border border-[#d6d4cc] bg-white px-3 py-2 text-sm focus:border-[#121211] focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block font-mono text-[11px] uppercase text-[#6e6d68]">Summary</label>
+            <input id="new-topic-summary" placeholder="1-line description" class="w-full border border-[#d6d4cc] bg-white px-3 py-2 text-sm focus:border-[#121211] focus:outline-none" />
+          </div>
+        </div>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" id="new-topic-cancel" class="btn-sharp">Cancel</button>
+          <button type="submit" id="new-topic-submit" class="btn-sharp btn-sharp-primary">Create</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Global Media / Excalidraw Lightbox -->
+    <div id="media-lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4">
+      <div class="relative max-h-[94vh] max-w-[95vw] overflow-auto border border-[#121211] bg-[#faf9f5] p-3">
+        <div class="mb-2 flex items-center justify-between border-b border-[#d6d4cc] pb-2 font-mono text-xs">
+          <span id="media-lightbox-caption" class="text-[#6e6d68]"></span>
+          <button type="button" id="media-lightbox-close" class="btn-sharp">Close [ESC]</button>
+        </div>
+        <div id="media-lightbox-content"></div>
+      </div>
+    </div>
+
+    <script>
+      import { hydrateMediaAndExcalidraw } from "../scripts/excalidraw-renderer";
+      hydrateMediaAndExcalidraw(document);
+
+      const desktopSidebar = document.getElementById("desktop-sidebar");
+      const collapseBtn = document.getElementById("collapse-sidebar-btn");
+      const expandBtn = document.getElementById("expand-sidebar-btn");
+      collapseBtn?.addEventListener("click", () => {
+        desktopSidebar?.classList.add("md:hidden");
+        expandBtn?.classList.remove("hidden");
+      });
+      expandBtn?.addEventListener("click", () => {
+        desktopSidebar?.classList.remove("md:hidden");
+        expandBtn?.classList.add("hidden");
+      });
+
+      const mobileDrawer = document.getElementById("mobile-drawer");
+      document.getElementById("mobile-menu-btn")?.addEventListener("click", () => mobileDrawer?.classList.remove("hidden"));
+      document.getElementById("mobile-drawer-close")?.addEventListener("click", () => mobileDrawer?.classList.add("hidden"));
+      mobileDrawer?.addEventListener("click", (e) => {
+        if (e.target === mobileDrawer) mobileDrawer.classList.add("hidden");
+      });
+
+      const lightbox = document.getElementById("media-lightbox");
+      const closeLightbox = () => {
+        lightbox?.classList.add("hidden");
+        lightbox?.classList.remove("flex");
+      };
+      document.getElementById("media-lightbox-close")?.addEventListener("click", closeLightbox);
+      lightbox?.addEventListener("click", (e) => {
+        if (e.target === lightbox) closeLightbox();
+      });
+
+      // Quick Search
+      const searchModal = document.getElementById("search-modal");
+      const searchInput = document.getElementById("search-input") as HTMLInputElement | null;
+      const searchResults = document.getElementById("search-results");
+      const searchItems = JSON.parse(searchModal?.dataset.items || "[]") as {
+        title: string;
+        subtitle: string;
+        category: string;
+        href: string;
+      }[];
+
+      function renderSearch(q: string) {
+        if (!searchResults) return;
+        const term = q.trim().toLowerCase();
+        const matches = (term
+          ? searchItems.filter(
+              (i) =>
+                i.title.toLowerCase().includes(term) ||
+                i.subtitle.toLowerCase().includes(term) ||
+                i.category.toLowerCase().includes(term)
+            )
+          : searchItems
+        ).slice(0, 12);
+
+        searchResults.innerHTML = matches.length
+          ? matches
+              .map(
+                (m) =>
+                  `<a href="${m.href}" class="flex items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-[#eceae3]"><div class="min-w-0"><div class="truncate text-xs font-semibold text-[#121211]">${m.title}</div><div class="truncate font-mono text-[11px] text-[#6e6d68]">${m.subtitle}</div></div><span class="ml-2 shrink-0 border border-[#d6d4cc] bg-[#eceae3] px-1.5 py-0.5 font-mono text-[10px] text-[#121211]">${m.category}</span></a>`
+              )
+              .join("")
+          : `<p class="px-3 py-6 text-center font-mono text-xs text-[#6e6d68]">No matches found</p>`;
+      }
+
+      const openSearch = () => {
+        searchModal?.classList.remove("hidden");
+        searchModal?.classList.add("flex");
+        renderSearch(searchInput?.value || "");
+        searchInput?.focus();
+      };
+      const closeSearch = () => {
+        searchModal?.classList.add("hidden");
+        searchModal?.classList.remove("flex");
+      };
+
+      document.getElementById("open-search-btn")?.addEventListener("click", openSearch);
+      document.getElementById("search-close-btn")?.addEventListener("click", closeSearch);
+      searchModal?.addEventListener("click", (e) => {
+        if (e.target === searchModal) closeSearch();
+      });
+      searchInput?.addEventListener("input", () => renderSearch(searchInput.value));
+      window.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          if (searchModal?.classList.contains("hidden")) openSearch();
+          else closeSearch();
+        } else if (e.key === "Escape") {
+          closeSearch();
+          closeLightbox();
+        }
+      });
+
+      // Create New Topic Modal
+      const newModal = document.getElementById("new-topic-modal");
+      const newForm = document.getElementById("new-topic-form");
+      const newHeading = document.getElementById("new-topic-heading");
+      const newTitle = document.getElementById("new-topic-title") as HTMLInputElement | null;
+      const newSummary = document.getElementById("new-topic-summary") as HTMLInputElement | null;
+      let currentKind = "dsa";
+
+      document.querySelectorAll<HTMLButtonElement>(".new-topic-trigger").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentKind = btn.dataset.newKind || "dsa";
+          if (newHeading) {
+            newHeading.textContent =
+              currentKind === "dsa" ? "New DSA Topic" : "New System Design Page";
+          }
+          if (newTitle) {
+            newTitle.value = "";
+            newTitle.placeholder =
+              currentKind === "dsa" ? "e.g., Graph" : "e.g., Microservice vs Monolith";
+          }
+          if (newSummary) newSummary.value = "";
+          newModal?.classList.remove("hidden");
+          newModal?.classList.add("flex");
+          newTitle?.focus();
+        });
+      });
+
+      const closeNewModal = () => {
+        newModal?.classList.add("hidden");
+        newModal?.classList.remove("flex");
+      };
+      document.getElementById("new-topic-close")?.addEventListener("click", closeNewModal);
+      document.getElementById("new-topic-cancel")?.addEventListener("click", closeNewModal);
+      newModal?.addEventListener("click", (e) => {
+        if (e.target === newModal) closeNewModal();
+      });
+
+      newForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!newTitle?.value.trim()) return;
+        const submitBtn = document.getElementById("new-topic-submit") as HTMLButtonElement | null;
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Creating...";
+        }
+        try {
+          const res = await fetch("/api/topics", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              kind: currentKind,
+              title: newTitle.value.trim(),
+              summary: newSummary?.value.trim() || "",
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            window.location.href = data.href;
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Create";
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,283 @@
+---
+import type { TopicStatus } from "../lib/types";
+
+interface Props {
+  endpoint: string;
+  initialContent: string;
+  initialStatus: TopicStatus;
+  initialSummary: string;
+  initialGithubUrl?: string;
+  showGithubUrl?: boolean;
+}
+
+const {
+  endpoint,
+  initialContent,
+  initialStatus,
+  initialSummary,
+  initialGithubUrl = "",
+  showGithubUrl = false,
+} = Astro.props;
+
+const statuses: TopicStatus[] = [
+  "Not Started",
+  "Learning",
+  "Needs Revision",
+  "Solid",
+];
+---
+
+<div
+  id="notes-editor"
+  class="hidden border border-[#121211] bg-[#faf9f5] p-4"
+  data-endpoint={endpoint}
+>
+  <div class="mb-4 grid gap-3 border-b border-[#d6d4cc] pb-4 sm:grid-cols-3">
+    <div>
+      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
+        Status
+      </label>
+      <select
+        id="ed-status"
+        class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
+      >
+        {statuses.map((s) => (
+          <option value={s} selected={s === initialStatus}>{s}</option>
+        ))}
+      </select>
+    </div>
+
+    <div class={showGithubUrl ? "sm:col-span-1" : "sm:col-span-2"}>
+      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
+        Summary
+      </label>
+      <input
+        id="ed-summary"
+        value={initialSummary}
+        class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
+      />
+    </div>
+
+    {showGithubUrl && (
+      <div>
+        <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
+          GitHub / Repo URL
+        </label>
+        <input
+          id="ed-github"
+          value={initialGithubUrl}
+          placeholder="https://github.com/..."
+          class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
+        />
+      </div>
+    )}
+  </div>
+
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <input id="ed-file-input" type="file" accept="image/*,.excalidraw" class="hidden" />
+      <button type="button" id="ed-upload-btn" class="btn-sharp">
+        + INSERT IMAGE / .EXCALIDRAW
+      </button>
+      <span class="hidden font-mono text-[10px] text-[#6e6d68] sm:inline">
+        CTRL+V OR DROP FILES BELOW
+      </span>
+    </div>
+
+    <div class="flex items-center border border-[#121211] bg-[#eceae3] font-mono text-[10px]">
+      <button type="button" data-mode="edit" class="ed-mode-btn px-2.5 py-1 text-[#464541]">EDIT</button>
+      <button type="button" data-mode="split" class="ed-mode-btn border-l border-[#121211] bg-[#121211] px-2.5 py-1 font-medium text-[#faf9f5]">SPLIT</button>
+      <button type="button" data-mode="preview" class="ed-mode-btn border-l border-[#121211] px-2.5 py-1 text-[#464541]">PREVIEW</button>
+    </div>
+  </div>
+
+  <div id="ed-panes" class="grid gap-3 md:grid-cols-2">
+    <textarea
+      id="ed-textarea"
+      rows="20"
+      placeholder="Write Markdown notes here... Paste or drop images / .excalidraw files anywhere."
+      class="w-full border border-[#d6d4cc] bg-white p-3 font-mono text-xs leading-relaxed text-[#121211] focus:border-[#121211] focus:outline-none"
+    >{initialContent}</textarea>
+
+    <div
+      id="ed-preview"
+      class="prose-archival max-h-[520px] overflow-y-auto border border-[#d6d4cc] bg-white p-4"
+    />
+  </div>
+
+  <div class="mt-3 flex items-center justify-end gap-2">
+    <button type="button" id="ed-cancel-btn" class="btn-sharp">CANCEL</button>
+    <button type="button" id="ed-save-btn" class="btn-sharp btn-sharp-primary">SAVE &amp; LOG ACTIVITY</button>
+  </div>
+</div>
+
+<script>
+  import { hydrateMediaAndExcalidraw } from "../scripts/excalidraw-renderer";
+
+  const editor = document.getElementById("notes-editor");
+  const rendered = document.getElementById("notes-rendered");
+  const editTrigger = document.getElementById("edit-notes-btn");
+  const textarea = document.getElementById("ed-textarea") as HTMLTextAreaElement | null;
+  const preview = document.getElementById("ed-preview");
+  const panes = document.getElementById("ed-panes");
+  const fileInput = document.getElementById("ed-file-input") as HTMLInputElement | null;
+  const uploadBtn = document.getElementById("ed-upload-btn");
+  const cancelBtn = document.getElementById("ed-cancel-btn");
+  const saveBtn = document.getElementById("ed-save-btn") as HTMLButtonElement | null;
+
+  if (editor && textarea && preview && panes) {
+    const endpoint = editor.dataset.endpoint || "";
+    let previewTimer: number | undefined;
+
+    async function refreshPreview() {
+      if (!textarea || !preview) return;
+      const res = await fetch("/api/preview-markdown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: textarea.value }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        preview.innerHTML = data.html;
+        hydrateMediaAndExcalidraw(preview);
+      }
+    }
+
+    function insertAtCursor(snippet: string) {
+      if (!textarea) return;
+      const start = textarea.selectionStart ?? textarea.value.length;
+      const end = textarea.selectionEnd ?? textarea.value.length;
+      textarea.value =
+        textarea.value.slice(0, start) + snippet + textarea.value.slice(end);
+      textarea.focus();
+      const pos = start + snippet.length;
+      textarea.setSelectionRange(pos, pos);
+      refreshPreview();
+    }
+
+    async function uploadFile(file: File) {
+      if (uploadBtn) uploadBtn.textContent = "UPLOADING...";
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        if (!res.ok) return alert("Upload failed");
+        const data = await res.json();
+        const label = file.name.replace(/\.[^.]+$/, "") || "Note";
+        insertAtCursor(`\n![${label}](${data.url})\n`);
+      } finally {
+        if (uploadBtn) uploadBtn.textContent = "+ INSERT IMAGE / .EXCALIDRAW";
+      }
+    }
+
+    editTrigger?.addEventListener("click", () => {
+      editor.classList.remove("hidden");
+      rendered?.classList.add("hidden");
+      editTrigger.classList.add("hidden");
+      refreshPreview();
+    });
+
+    cancelBtn?.addEventListener("click", () => {
+      editor.classList.add("hidden");
+      rendered?.classList.remove("hidden");
+      editTrigger?.classList.remove("hidden");
+    });
+
+    textarea.addEventListener("input", () => {
+      window.clearTimeout(previewTimer);
+      previewTimer = window.setTimeout(refreshPreview, 200);
+    });
+
+    textarea.addEventListener("paste", async (e) => {
+      const item = Array.from(e.clipboardData?.items ?? []).find((i) =>
+        i.type.startsWith("image/")
+      );
+      const file = item?.getAsFile();
+      if (file) {
+        e.preventDefault();
+        await uploadFile(file);
+      }
+    });
+
+    textarea.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      textarea.classList.add("border-[#ff4400]");
+    });
+    textarea.addEventListener("dragleave", () => {
+      textarea.classList.remove("border-[#ff4400]");
+    });
+    textarea.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      textarea.classList.remove("border-[#ff4400]");
+      const file = Array.from(e.dataTransfer?.files ?? []).find(
+        (f) =>
+          f.type.startsWith("image/") ||
+          f.name.toLowerCase().endsWith(".excalidraw")
+      );
+      if (file) await uploadFile(file);
+    });
+
+    uploadBtn?.addEventListener("click", () => fileInput?.click());
+    fileInput?.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (file) await uploadFile(file);
+      fileInput.value = "";
+    });
+
+    const modeBtns = editor.querySelectorAll<HTMLButtonElement>(".ed-mode-btn");
+    for (const btn of modeBtns) {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.mode;
+        for (const b of modeBtns) {
+          const borderL = b.dataset.mode !== "edit" ? "border-l border-[#121211]" : "";
+          b.className =
+            b === btn
+              ? `ed-mode-btn ${borderL} bg-[#121211] px-2.5 py-1 font-medium text-[#faf9f5]`
+              : `ed-mode-btn ${borderL} px-2.5 py-1 text-[#464541]`;
+        }
+        if (mode === "edit") {
+          panes.className = "grid gap-3 grid-cols-1";
+          textarea.classList.remove("hidden");
+          preview.classList.add("hidden");
+        } else if (mode === "preview") {
+          panes.className = "grid gap-3 grid-cols-1";
+          textarea.classList.add("hidden");
+          preview.classList.remove("hidden");
+          refreshPreview();
+        } else {
+          panes.className = "grid gap-3 md:grid-cols-2";
+          textarea.classList.remove("hidden");
+          preview.classList.remove("hidden");
+        }
+      });
+    }
+
+    saveBtn?.addEventListener("click", async () => {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "SAVING...";
+      try {
+        const status = (document.getElementById("ed-status") as HTMLSelectElement)?.value;
+        const summary = (document.getElementById("ed-summary") as HTMLInputElement)?.value;
+        const githubUrl = (document.getElementById("ed-github") as HTMLInputElement | null)?.value;
+        const res = await fetch(endpoint, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: textarea.value,
+            status,
+            summary,
+            githubUrl,
+          }),
+        });
+        if (res.ok) {
+          window.location.reload();
+        } else {
+          alert("Failed to save notes.");
+        }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "SAVE & LOG ACTIVITY";
+      }
+    });
+  }
+</script>

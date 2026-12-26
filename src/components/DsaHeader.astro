@@ -1,0 +1,69 @@
+---
+import type { DsaTopicDetail } from "../lib/types";
+
+interface Props {
+  topic: DsaTopicDetail;
+  activeTab: "notes" | "problems" | "code";
+}
+
+const { topic, activeTab } = Astro.props;
+
+const statusMarks: Record<string, { char: string; cls: string }> = {
+  Solid: { char: "■", cls: "border-[#0d9448] text-[#0d9448]" },
+  Learning: { char: "◧", cls: "border-[#ff4400] text-[#ff4400]" },
+  "Needs Revision": { char: "◩", cls: "border-amber-600 text-amber-700" },
+  "Not Started": { char: "□", cls: "border-[#9c9a92] text-[#6e6d68]" },
+};
+
+const mark = statusMarks[topic.status] || statusMarks["Learning"];
+
+const tabs = [
+  { id: "notes", label: "Notes", href: `/dsa/${topic.slug}/notes` },
+  {
+    id: "problems",
+    label: `Problem Tracker (${topic.solvedCount}/${topic.totalProblems})`,
+    href: `/dsa/${topic.slug}/problems`,
+  },
+  { id: "code", label: `Code (${topic.codeCount})`, href: `/dsa/${topic.slug}/code` },
+];
+---
+
+<div class="mb-8 border border-[#121211] bg-[#faf9f5] p-5">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] pb-2.5">
+    <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+      <span class="bg-[#121211] px-2 py-0.5 text-[#faf9f5]">DSA</span>
+      <span class={`border bg-[#f4f3ee] px-2 py-0.5 ${mark.cls}`}>
+        {mark.char} {topic.status.toUpperCase()}
+      </span>
+      {topic.lastPracticed && (
+        <span class="text-[#6e6d68]">UPDATED: {topic.lastPracticed}</span>
+      )}
+    </div>
+    <slot name="action" />
+  </div>
+
+  <h1 class="text-3xl font-bold tracking-tight text-[#121211]">
+    {topic.title}
+  </h1>
+  {topic.summary && (
+    <p class="mt-1.5 text-sm text-[#6e6d68]">{topic.summary}</p>
+  )}
+
+  <nav class="mt-5 flex flex-wrap border border-[#121211] bg-[#eceae3] font-mono text-xs w-fit">
+    {tabs.map((tab, idx) => {
+      const isActive = activeTab === tab.id;
+      return (
+        <a
+          href={tab.href}
+          class={`px-3 py-1.5 transition-colors ${idx > 0 ? "border-l border-[#121211]" : ""} ${
+            isActive
+              ? "bg-[#121211] font-medium text-[#faf9f5]"
+              : "text-[#464541] hover:bg-[#e3e0d6] hover:text-[#121211]"
+          }`}
+        >
+          {tab.label}
+        </a>
+      );
+    })}
+  </nav>
+</div>
