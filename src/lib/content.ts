@@ -43,22 +43,65 @@ function ensureDir(dir: string) {
   }
 }
 
-export function getActivityEvents(): ActivityEvent[] {
+function readRawActivityEvents(): ActivityEvent[] {
   if (!fs.existsSync(ACTIVITY_FILE)) return [];
   try {
     const raw = fs.readFileSync(ACTIVITY_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as ActivityEvent[];
-    return parsed.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    return JSON.parse(raw) as ActivityEvent[];
   } catch {
     return [];
   }
+}
+
+function isActivityEventValid(ev: ActivityEvent): boolean {
+  if (ev.category === "dsa") {
+    const topicDir = path.join(DSA_DIR, ev.topicSlug);
+    if (!fs.existsSync(path.join(topicDir, "index.md"))) return false;
+
+    if (ev.type === "problem") {
+      const targetTitle = ev.title.replace(/^Solved:\s*/i, "").trim();
+      const problems = readProblems(topicDir);
+      return problems.some(
+        (p) => p.status === "Solved" && p.title.trim() === targetTitle
+      );
+    }
+
+    if (ev.type === "code") {
+      const targetFile = ev.title.replace(/^Updated code:\s*/i, "").trim();
+      const codeFiles = readCodeFiles(topicDir);
+      return codeFiles.some((f) => f.filename.trim() === targetFile);
+    }
+
+    return true;
+  }
+
+  if (ev.category === "system-design") {
+    return fs.existsSync(path.join(SD_DIR, ev.topicSlug, "index.md"));
+  }
+
+  return true;
+}
+
+function pruneActivityFile(): ActivityEvent[] {
+  const raw = readRawActivityEvents();
+  const valid = raw.filter(isActivityEventValid);
+  if (valid.length !== raw.length && fs.existsSync(ACTIVITY_FILE)) {
+    fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(valid, null, 2), "utf-8");
+  }
+  return valid.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+export function getActivityEvents(): ActivityEvent[] {
+  return readRawActivityEvents()
+    .filter(isActivityEventValid)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
 export function recordActivityEvent(
   event: Omit<ActivityEvent, "id" | "timestamp" | "date"> & { date?: string }
 ): ActivityEvent[] {
   ensureDir(CONTENT_DIR);
-  const events = getActivityEvents();
+  const events = pruneActivityFile();
   const date = event.date ?? getTodayDateString();
   const nowIso = new Date().toISOString();
 
@@ -67,12 +110,13 @@ export function recordActivityEvent(
       (e) =>
         e.date === date &&
         e.type === event.type &&
-        e.href === event.href &&
+        e.topicSlug === event.topicSlug &&
         e.title === event.title
     );
     if (existingIdx !== -1) {
       events[existingIdx] = {
         ...events[existingIdx],
+        href: event.href,
         timestamp: nowIso,
       };
       fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(events, null, 2), "utf-8");
@@ -85,7 +129,7 @@ export function recordActivityEvent(
       (e) =>
         e.date === date &&
         e.type === "problem" &&
-        e.href === event.href &&
+        e.topicSlug === event.topicSlug &&
         e.title === event.title
     );
     if (duplicate) return events;
@@ -239,17 +283,25 @@ export function saveDsaProblems(
     fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
 
     for (const title of newlySolvedTitles) {
+      const matched = problems.find(
+        (p) => p.status === "Solved" && p.title.trim() === title.trim()
+      );
       recordActivityEvent({
         type: "problem",
         category: "dsa",
         topicSlug: slug,
         topicTitle: existing.title,
         title: `Solved: ${title}`,
-        href: `/dsa/${slug}/problems`,
+        href: matched
+          ? `/dsa/${slug}/problems#prob-${matched.id}`
+          : `/dsa/${slug}/problems`,
         weight: 2,
       });
     }
   }
+
+  // Remove stale activity entries if a problem was deleted or un-solved
+  pruneActivityFile();
 
   return getDsaTopic(slug);
 }
@@ -276,16 +328,24 @@ export function saveDsaCodeFiles(
     parsed.data.lastPracticed = getTodayDateString();
     fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
 
+    const matched = codeFiles.find(
+      (f) => f.filename.trim() === changedFilename.trim()
+    );
     recordActivityEvent({
       type: "code",
       category: "dsa",
       topicSlug: slug,
       topicTitle: existing.title,
       title: `Updated code: ${changedFilename}`,
-      href: `/dsa/${slug}/code`,
+      href: matched
+        ? `/dsa/${slug}/code#code-${matched.id}`
+        : `/dsa/${slug}/code`,
       weight: 1,
     });
   }
+
+  // Remove stale activity entries if a code file was deleted or renamed
+  pruneActivityFile();
 
   return getDsaTopic(slug);
 }

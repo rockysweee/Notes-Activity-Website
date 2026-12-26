@@ -21,6 +21,7 @@ export interface ProblemItem {
   pattern: string;
   status: "Solved" | "Revisit" | "Todo";
   dateSolved?: string;
+  codeFileIds?: string[];
 }
 
 export interface CodeFileItem {

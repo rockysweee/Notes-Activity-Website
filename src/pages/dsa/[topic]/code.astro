@@ -16,6 +16,9 @@ const isDev = import.meta.env.DEV;
 const renderedFiles = topic.codeFiles.map((f) => ({
   ...f,
   html: renderMarkdown(`\`\`\`${f.language}\n${f.code}\n\`\`\``),
+  linkedProblems: topic.problems.filter((p) =>
+    Array.isArray(p.codeFileIds) && p.codeFileIds.includes(f.id)
+  ),
 }));
 ---
 
@@ -75,27 +78,41 @@ const renderedFiles = topic.codeFiles.map((f) => ({
         </p>
       </div>
     ) : (
-      <div class="space-y-6">
+      <div class="divide-y divide-[#121211] border border-[#121211] bg-[#faf9f5]">
         {renderedFiles.map((file) => (
-          <div class="border border-[#121211] bg-[#faf9f5]">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] bg-[#eceae3] px-4 py-2 font-mono text-xs">
-              <div class="flex flex-wrap items-center gap-2">
+          <details id={`code-${file.id}`} class="code-item group">
+            <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 bg-[#eceae3] px-4 py-2.5 font-mono text-xs transition-colors hover:bg-[#e3e0d6]">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="text-[10px] text-[#6e6d68] transition-transform group-open:rotate-90">▶</span>
                 <span class="font-semibold text-[#121211]">{file.filename}</span>
                 <span class="border border-[#d6d4cc] bg-[#faf9f5] px-1.5 py-0.5 text-[10px] text-[#6e6d68]">{file.language}</span>
                 {file.description && <span class="font-sans text-xs text-[#464541]">— {file.description}</span>}
               </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" data-copy-id={file.id} class="code-copy-btn btn-sharp py-0.5 text-[10px]">Copy</button>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                {file.linkedProblems.map((prob) => (
+                  <a
+                    href={`/dsa/${topic.slug}/problems#prob-${prob.id}`}
+                    class="stop-summary border border-[#121211] bg-[#faf9f5] px-2 py-0.5 text-[10px] text-[#121211] hover:bg-[#121211] hover:text-[#faf9f5]"
+                    title={`Go to question: ${prob.title}`}
+                  >
+                    Question: {prob.title} [↗]
+                  </a>
+                ))}
+                <button type="button" data-copy-id={file.id} class="code-copy-btn stop-summary btn-sharp py-0.5 text-[10px]">Copy</button>
                 {isDev && (
                   <>
-                    <button type="button" data-edit-id={file.id} class="code-edit-btn btn-sharp py-0.5 text-[10px]">Edit</button>
-                    <button type="button" data-del-id={file.id} class="code-del-btn px-1.5 py-0.5 text-[11px] text-[#6e6d68] hover:text-[#ff4400]">[×]</button>
+                    <button type="button" data-edit-id={file.id} class="code-edit-btn stop-summary btn-sharp py-0.5 text-[10px]">Edit</button>
+                    <button type="button" data-del-id={file.id} class="code-del-btn stop-summary px-1.5 py-0.5 text-[11px] text-[#6e6d68] hover:text-[#ff4400]">[×]</button>
                   </>
                 )}
               </div>
+            </summary>
+
+            <div class="border-t border-[#d6d4cc] bg-[#faf9f5] p-1">
+              <div class="prose-archival [&>pre]:my-0 [&>pre]:border-0" set:html={file.html} />
             </div>
-            <div class="prose-archival p-1 [&>pre]:my-0 [&>pre]:border-0" set:html={file.html} />
-          </div>
+          </details>
         ))}
       </div>
     )}
@@ -123,6 +140,27 @@ const renderedFiles = topic.codeFiles.map((f) => ({
       const descInput = document.getElementById("code-desc") as HTMLInputElement | null;
       const bodyInput = document.getElementById("code-body") as HTMLTextAreaElement | null;
       let editingId: string | null = null;
+
+      // Auto-open collapsible code file when navigated to via #code-<id>
+      function openHashTarget() {
+        const hash = window.location.hash;
+        if (!hash.startsWith("#code-")) return;
+        const target = document.getElementById(hash.slice(1)) as HTMLDetailsElement | null;
+        if (target && target.tagName === "DETAILS") {
+          target.open = true;
+          target.scrollIntoView({ behavior: "smooth", block: "start" });
+          const summary = target.querySelector("summary");
+          summary?.classList.add("outline-2", "outline-[#ff4400]");
+          setTimeout(() => summary?.classList.remove("outline-2", "outline-[#ff4400]"), 1800);
+        }
+      }
+      openHashTarget();
+      window.addEventListener("hashchange", openHashTarget);
+
+      // Prevent Copy / Edit / Delete / Question links inside <summary> from toggling <details>
+      document.querySelectorAll(".stop-summary").forEach((el) => {
+        el.addEventListener("click", (e) => e.stopPropagation());
+      });
 
       function closeForm() {
         form?.classList.add("hidden");
@@ -205,6 +243,7 @@ const renderedFiles = topic.codeFiles.map((f) => ({
           if (bodyInput) bodyInput.value = item.code;
           form?.classList.remove("hidden");
           openBtn?.classList.add("hidden");
+          form?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
       });
 

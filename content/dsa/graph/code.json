@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "code-1798295319350",
+    "filename": "representation.java",
+    "language": "java",
+    "description": "",
+    "code": "package Graphs;\n\nimport java.util.*;\n\npublic class represetation {\n    public static void main(String[] args) {\n\n        Scanner scn = new Scanner(System.in);\n\n        //Input structure will be\n        //3\n        //[[0,1],[1,2],[2,0]]\n\n        int n = scn.nextInt();\n        int e = scn.nextInt();\n        \n        HashMap<Integer, ArrayList<Integer>> adj = new HashMap<>();\n\n        for(int i=0; i<n; i++){\n            adj.put(i, new ArrayList<>());\n        }\n\n        for(int i=0; i< e; i++){\n            int u = scn.nextInt();\n            int v = scn.nextInt();\n\n            adj.get(u).add(v);\n            //If undirected then\n            adj.get(v).add(u);\n        }\n\n        for(int i=0; i< n; i++){\n            System.out.println(i + \" ----> \" + adj.get(i));\n        }\n\n\n    }\n\n    //There can also be a case where nodes and a arraylist of edge is passed in the parameter of the function and then we have to use it to create a adjacency list\n    public static HashMap<Integer, ArrayList<Integer>> createAdjacencyList(int n, ArrayList<ArrayList<Integer>> edges){\n        HashMap<Integer, ArrayList<Integer>> adj = new HashMap<>();\n\n        for(int i=0; i<n; i++){\n            adj.put(i, new ArrayList<>());\n        }\n\n        for(ArrayList<Integer> e: edges){\n            int v = e.get(0);\n            int u = e.get(1);\n\n            adj.get(u).add(v);\n            //If undirected then\n            adj.get(v).add(u);\n        }\n\n        return adj;\n    }\n\n    //There can also be a case where nodes and a matrix of edge is passed in the parameter of the function and then we have to use it to create a adjacency list\n    public static HashMap<Integer, ArrayList<Integer>> createAdjacencyList(int n, int[][] edges){\n        HashMap<Integer, ArrayList<Integer>> adj = new HashMap<>();\n\n        for(int i=0; i<n; i++){\n            adj.put(i, new ArrayList<>());\n        }\n\n        for(int[] e: edges){\n            int v = e[0];\n            int u = e[1];\n\n            adj.get(u).add(v);\n            //If undirected then\n            adj.get(v).add(u);\n        }\n\n        return adj;\n    }\n}\n",
+    "updatedAt": "2026-12-26"
+  }
+]

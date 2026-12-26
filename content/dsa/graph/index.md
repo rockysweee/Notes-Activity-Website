@@ -5,6 +5,8 @@ lastPracticed: '2026-12-26'
 summary: 'Notes, problem tracker, and code files.'
 order: 1
 ---
-## Overview
+Introduction to Graphs
 
-Start writing your Graph notes here. You can paste or drag-and-drop handwritten note images or `.excalidraw` files directly into this editor.
+Handwritten Notes
+![image](/uploads/1798294223786-image.png)
+![image](/uploads/1798294234771-image.png)
