@@ -1,0 +1,147 @@
+---
+import Layout from "../layouts/Layout.astro";
+import ActivityHeatmap from "../components/ActivityHeatmap.astro";
+import {
+  getActivityEvents,
+  getDsaTopics,
+  getSystemDesignTopics,
+  getTodayDateString,
+} from "../lib/content";
+
+const events = getActivityEvents();
+const dsaTopics = getDsaTopics();
+const sdTopics = getSystemDesignTopics();
+const today = getTodayDateString();
+const isDev = import.meta.env.DEV;
+
+const totalSolved = dsaTopics.reduce((acc, t) => acc + t.solvedCount, 0);
+const totalProblems = dsaTopics.reduce((acc, t) => acc + t.totalProblems, 0);
+const activeDays = new Set(events.map((e) => e.date)).size;
+const isActive = (status: string) => status === "Learning" || status === "Needs Revision";
+
+const activeTracks = [
+  ...dsaTopics
+    .filter((t) => isActive(t.status))
+    .slice(0, 4)
+    .map((t) => ({
+      href: `/dsa/${t.slug}/notes`,
+      badge: "DSA",
+      status: t.status,
+      title: t.title,
+      summary: t.summary,
+      meta: `${t.solvedCount}/${t.totalProblems} solved`,
+    })),
+  ...sdTopics
+    .filter((t) => isActive(t.status))
+    .slice(0, 4)
+    .map((t) => ({
+      href: `/system-design/${t.slug}`,
+      badge: "System Design",
+      status: t.status,
+      title: t.title,
+      summary: t.summary,
+      meta: t.lastPracticed || "Draft",
+    })),
+];
+---
+
+<Layout title="Activity — rockyswee">
+  <div class="space-y-10">
+    <section class="border border-[#e2ddd3] bg-white p-6">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#e2ddd3] pb-3 font-mono text-xs">
+        <div class="flex flex-wrap items-center gap-3 text-[#6e6a63]">
+          <span class="bg-[#1f1e1b] px-2 py-0.5 text-white">
+            Day {String(activeDays).padStart(2, "0")}
+          </span>
+          <span>Solved: {totalSolved}/{totalProblems}</span>
+          <span>System Design: {sdTopics.length}</span>
+        </div>
+        <span class="text-[#2d6a4f]">● Activity Log</span>
+      </div>
+
+      <h1 class="text-3xl font-bold tracking-tight text-[#1f1e1b]">Daily Activity &amp; Progress</h1>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-[#4c4943]">
+        Every green square below updates automatically whenever I solve a DSA problem, upload handwritten notes, save code, or write System Design notes.
+      </p>
+    </section>
+
+    <ActivityHeatmap events={events} referenceDate={today} />
+
+    <section>
+      <div class="mb-3 flex items-center justify-between border-b border-[#e2ddd3] pb-1.5 font-mono text-xs font-semibold text-[#1f1e1b]">
+        <span>Currently Focusing On</span>
+        <span class="text-[#6e6a63]">{activeTracks.length} in progress</span>
+      </div>
+
+      {activeTracks.length === 0 ? (
+        <div class="border border-dashed border-[#c8c1b4] bg-white px-6 py-10 text-center">
+          <p class="font-mono text-xs font-semibold text-[#1f1e1b]">No active topics yet</p>
+          <p class="mt-1.5 text-xs text-[#6e6a63]">
+            {isDev
+              ? 'Click [+] next to DSA or System Design in the left sidebar to start your first page.'
+              : "Active study tracks will appear here once published."}
+          </p>
+        </div>
+      ) : (
+        <div class="grid gap-4 sm:grid-cols-2">
+          {activeTracks.map((track) => (
+            <a
+              href={track.href}
+              class="group flex flex-col justify-between border border-[#e2ddd3] bg-white p-4 transition-colors hover:border-[#1f1e1b] hover:bg-[#faf9f5]"
+            >
+              <div>
+                <div class="mb-2 flex items-center justify-between font-mono text-[11px]">
+                  <span class="border border-[#e2ddd3] bg-[#f7f5f0] px-1.5 py-0.5 text-[#4c4943]">{track.badge}</span>
+                  <span class="text-[#d4622a]">{track.status}</span>
+                </div>
+                <h3 class="text-base font-bold tracking-tight text-[#1f1e1b] group-hover:underline">{track.title}</h3>
+                <p class="mt-1 line-clamp-2 text-xs text-[#6e6a63]">{track.summary}</p>
+              </div>
+              <div class="mt-4 flex items-center justify-between border-t border-[#e2ddd3] pt-2.5 font-mono text-[11px] text-[#6e6a63]">
+                <span>{track.meta}</span>
+                <span class="text-[#1f1e1b]">Open →</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+
+    <section>
+      <div class="mb-3 flex items-center justify-between border-b border-[#e2ddd3] pb-1.5 font-mono text-xs font-semibold text-[#1f1e1b]">
+        <span>Recent Activity</span>
+        <span class="text-[#6e6a63]">Latest {Math.min(events.length, 10)}</span>
+      </div>
+
+      {events.length === 0 ? (
+        <div class="border border-dashed border-[#c8c1b4] bg-white px-6 py-8 text-center font-mono text-xs text-[#6e6a63]">
+          No activity logged yet
+        </div>
+      ) : (
+        <div class="divide-y divide-[#e2ddd3] border border-[#e2ddd3] bg-white">
+          {events.slice(0, 10).map((ev) => (
+            <a
+              href={ev.href}
+              class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-[#f7f5f0]"
+            >
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span class={`font-mono text-[10px] font-semibold uppercase ${
+                  ev.type === "problem" ? "text-[#2d6a4f]" : ev.type === "code" ? "text-indigo-700" : "text-[#d4622a]"
+                }`}>
+                  [{ev.type}]
+                </span>
+                <span class="truncate font-medium text-[#1f1e1b]">{ev.title}</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                <span class="hidden border border-[#e2ddd3] bg-[#f7f5f0] px-1.5 py-0.5 text-[10px] text-[#6e6a63] sm:inline">
+                  {ev.topicTitle}
+                </span>
+                <span class="text-[#6e6a63]">{ev.date}</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>

@@ -1,5 +1,6 @@
 ---
 import Layout from "../../layouts/Layout.astro";
+import TopicHeader from "../../components/TopicHeader.astro";
 import NotesEditor from "../../components/NotesEditor.astro";
 import { getSystemDesignTopic, getSystemDesignTopics } from "../../lib/content";
 import { renderMarkdown } from "../../lib/markdown";
@@ -14,70 +15,39 @@ if (!topic) return Astro.redirect("/");
 
 const isDev = import.meta.env.DEV;
 const htmlContent = renderMarkdown(topic.content);
-
-const statusMarks: Record<string, { char: string; cls: string }> = {
-  Solid: { char: "■", cls: "border-[#0d9448] text-[#0d9448]" },
-  Learning: { char: "◧", cls: "border-[#ff4400] text-[#ff4400]" },
-  "Needs Revision": { char: "◩", cls: "border-amber-600 text-amber-700" },
-  "Not Started": { char: "□", cls: "border-[#9c9a92] text-[#6e6d68]" },
-};
-const mark = statusMarks[topic.status] || statusMarks["Learning"];
 ---
 
 <Layout title={`${topic.title} — System Design | rockyswee`}>
-  <div class="mb-8 border border-[#121211] bg-[#faf9f5] p-5">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] pb-2.5">
-      <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-        <span class="bg-[#121211] px-2 py-0.5 text-[#faf9f5]">System Design</span>
-        <span class={`border bg-[#f4f3ee] px-2 py-0.5 ${mark.cls}`}>
-          {mark.char} {topic.status.toUpperCase()}
-        </span>
-        {topic.lastPracticed && (
-          <span class="text-[#6e6d68]">UPDATED: {topic.lastPracticed}</span>
-        )}
-      </div>
-
-      {isDev && (
-        <button type="button" id="edit-notes-btn" class="btn-sharp">
-          Edit Notes
-        </button>
-      )}
-    </div>
-
-    <h1 class="text-3xl font-bold tracking-tight text-[#121211]">
-      {topic.title}
-    </h1>
-    {topic.summary && (
-      <p class="mt-1.5 text-sm text-[#6e6d68]">{topic.summary}</p>
+  <TopicHeader
+    category="System Design"
+    title={topic.title}
+    status={topic.status}
+    summary={topic.summary}
+    dateValue={topic.lastPracticed}
+  >
+    {isDev && (
+      <button slot="action" type="button" id="edit-notes-btn" class="btn-sharp">
+        Edit Notes
+      </button>
     )}
 
     {(topic.githubUrl || (topic.resources && topic.resources.length > 0)) && (
-      <div class="mt-4 flex flex-wrap items-center gap-2">
+      <div slot="links" class="mt-4 flex flex-wrap items-center gap-2">
         {topic.githubUrl && (
-          <a
-            href={topic.githubUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn-sharp"
-          >
-            VIEW CODE / REPO [↗]
+          <a href={topic.githubUrl} target="_blank" rel="noopener noreferrer" class="btn-sharp">
+            View Code / Repo [↗]
           </a>
         )}
         {topic.resources?.map((res) => (
-          <a
-            href={res.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn-sharp"
-          >
+          <a href={res.url} target="_blank" rel="noopener noreferrer" class="btn-sharp">
             {res.label} [↗]
           </a>
         ))}
       </div>
     )}
-  </div>
+  </TopicHeader>
 
-  <article id="notes-rendered" class="prose-archival border border-[#d6d4cc] bg-[#faf9f5] p-6 md:p-8" set:html={htmlContent} />
+  <article id="notes-rendered" class="prose-archival border border-[#d6d4cc] bg-white p-6 md:p-10" set:html={htmlContent} />
 
   {isDev && (
     <NotesEditor

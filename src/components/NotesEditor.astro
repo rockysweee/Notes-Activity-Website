@@ -1,5 +1,6 @@
 ---
 import type { TopicStatus } from "../lib/types";
+import { toEditorHtml } from "../lib/markdown";
 
 interface Props {
   endpoint: string;
@@ -19,265 +20,90 @@ const {
   showGithubUrl = false,
 } = Astro.props;
 
-const statuses: TopicStatus[] = [
-  "Not Started",
-  "Learning",
-  "Needs Revision",
-  "Solid",
-];
+const initialHtml = toEditorHtml(initialContent);
+const statuses: TopicStatus[] = ["Not Started", "Learning", "Needs Revision", "Solid"];
 ---
 
 <div
   id="notes-editor"
   class="hidden border border-[#121211] bg-[#faf9f5] p-4"
   data-endpoint={endpoint}
+  data-initial-html={initialHtml}
 >
   <div class="mb-4 grid gap-3 border-b border-[#d6d4cc] pb-4 sm:grid-cols-3">
     <div>
-      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
-        Status
-      </label>
-      <select
-        id="ed-status"
-        class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
-      >
-        {statuses.map((s) => (
-          <option value={s} selected={s === initialStatus}>{s}</option>
-        ))}
+      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">Status</label>
+      <select id="ed-status" class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none">
+        {statuses.map((s) => <option value={s} selected={s === initialStatus}>{s}</option>)}
       </select>
     </div>
 
     <div class={showGithubUrl ? "sm:col-span-1" : "sm:col-span-2"}>
-      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
-        Summary
-      </label>
-      <input
-        id="ed-summary"
-        value={initialSummary}
-        class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
-      />
+      <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">Summary</label>
+      <input id="ed-summary" value={initialSummary} class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 text-xs text-[#121211] focus:border-[#121211] focus:outline-none" />
     </div>
 
     {showGithubUrl && (
       <div>
-        <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">
-          GitHub / Repo URL
-        </label>
-        <input
-          id="ed-github"
-          value={initialGithubUrl}
-          placeholder="https://github.com/..."
-          class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none"
-        />
+        <label class="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6e6d68]">GitHub / Repo URL</label>
+        <input id="ed-github" value={initialGithubUrl} placeholder="https://github.com/..." class="w-full border border-[#d6d4cc] bg-white px-2.5 py-1.5 font-mono text-xs text-[#121211] focus:border-[#121211] focus:outline-none" />
       </div>
     )}
   </div>
 
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+  <div id="doc-toolbar" class="sticky top-10 z-10 flex flex-wrap items-center gap-1 border border-b-0 border-[#121211] bg-[#eceae3] px-2.5 py-2">
+    <button type="button" data-cmd="h1" class="doc-tool-btn font-bold">H1</button>
+    <button type="button" data-cmd="h2" class="doc-tool-btn font-bold">H2</button>
+    <button type="button" data-cmd="h3" class="doc-tool-btn font-bold">H3</button>
+    <button type="button" data-cmd="p" class="doc-tool-btn">Text</button>
+    <span class="mx-1 h-4 w-px bg-[#d6d4cc]"></span>
+    <button type="button" data-cmd="bold" class="doc-tool-btn font-bold">B</button>
+    <button type="button" data-cmd="italic" class="doc-tool-btn italic">I</button>
+    <button type="button" data-cmd="underline" class="doc-tool-btn underline">U</button>
+    <button type="button" data-cmd="highlight" class="doc-tool-btn bg-[#fde047]/60">Highlight</button>
+    <button type="button" data-cmd="code" class="doc-tool-btn">&lt;/&gt;</button>
+    <span class="mx-1 h-4 w-px bg-[#d6d4cc]"></span>
+    <button type="button" data-cmd="bulletList" class="doc-tool-btn">• List</button>
+    <button type="button" data-cmd="orderedList" class="doc-tool-btn">1. List</button>
+    <button type="button" data-cmd="blockquote" class="doc-tool-btn">“ Quote</button>
+    <button type="button" data-cmd="codeBlock" class="doc-tool-btn">Code Block</button>
+    <span class="mx-1 h-4 w-px bg-[#d6d4cc]"></span>
+    <button type="button" data-cmd="alignLeft" class="doc-tool-btn">Left</button>
+    <button type="button" data-cmd="alignCenter" class="doc-tool-btn">Center</button>
+    <button type="button" data-cmd="alignRight" class="doc-tool-btn">Right</button>
+    <span class="mx-1 h-4 w-px bg-[#d6d4cc]"></span>
+    <input id="ed-file-input" type="file" accept="image/*,.excalidraw" class="hidden" />
+    <button type="button" id="ed-upload-btn" class="btn-sharp py-0.5 text-[11px]">+ Image / Diagram</button>
+  </div>
+
+  <div id="img-format-bar" class="hidden flex-wrap items-center justify-between gap-2 border border-b-0 border-[#121211] bg-[#f4f3ee] px-3 py-1.5 font-mono text-[11px]">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-semibold text-[#ff4400]">IMAGE:</span>
+      <button type="button" data-img-w="25%" class="doc-tool-btn border border-[#d6d4cc]">25%</button>
+      <button type="button" data-img-w="50%" class="doc-tool-btn border border-[#d6d4cc]">50%</button>
+      <button type="button" data-img-w="75%" class="doc-tool-btn border border-[#d6d4cc]">75%</button>
+      <button type="button" data-img-w="100%" class="doc-tool-btn border border-[#d6d4cc]">100%</button>
+      <span class="mx-1 h-3 w-px bg-[#d6d4cc]"></span>
+      <button type="button" data-img-align="left" class="doc-tool-btn border border-[#d6d4cc]">Left</button>
+      <button type="button" data-img-align="center" class="doc-tool-btn border border-[#d6d4cc]">Center</button>
+      <button type="button" data-img-align="right" class="doc-tool-btn border border-[#d6d4cc]">Right</button>
+    </div>
+    <span class="text-[10px] text-[#6e6d68]">Drag corners to resize freely · Drag image to move</span>
+  </div>
+
+  <div id="doc-editor-mount" class="doc-editor-surface prose-archival border border-[#121211] bg-white shadow-xs"></div>
+
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+    <span class="font-mono text-[10px] text-[#6e6d68]">Tip: Paste (Ctrl+V) or drag &amp; drop images anywhere in the document</span>
     <div class="flex items-center gap-2">
-      <input id="ed-file-input" type="file" accept="image/*,.excalidraw" class="hidden" />
-      <button type="button" id="ed-upload-btn" class="btn-sharp">
-        + INSERT IMAGE / .EXCALIDRAW
-      </button>
-      <span class="hidden font-mono text-[10px] text-[#6e6d68] sm:inline">
-        CTRL+V OR DROP FILES BELOW
-      </span>
+      <button type="button" id="ed-cancel-btn" class="btn-sharp">Cancel</button>
+      <button type="button" id="ed-save-btn" class="btn-sharp btn-sharp-primary">Save &amp; Log Activity</button>
     </div>
-
-    <div class="flex items-center border border-[#121211] bg-[#eceae3] font-mono text-[10px]">
-      <button type="button" data-mode="edit" class="ed-mode-btn px-2.5 py-1 text-[#464541]">EDIT</button>
-      <button type="button" data-mode="split" class="ed-mode-btn border-l border-[#121211] bg-[#121211] px-2.5 py-1 font-medium text-[#faf9f5]">SPLIT</button>
-      <button type="button" data-mode="preview" class="ed-mode-btn border-l border-[#121211] px-2.5 py-1 text-[#464541]">PREVIEW</button>
-    </div>
-  </div>
-
-  <div id="ed-panes" class="grid gap-3 md:grid-cols-2">
-    <textarea
-      id="ed-textarea"
-      rows="20"
-      placeholder="Write Markdown notes here... Paste or drop images / .excalidraw files anywhere."
-      class="w-full border border-[#d6d4cc] bg-white p-3 font-mono text-xs leading-relaxed text-[#121211] focus:border-[#121211] focus:outline-none"
-    >{initialContent}</textarea>
-
-    <div
-      id="ed-preview"
-      class="prose-archival max-h-[520px] overflow-y-auto border border-[#d6d4cc] bg-white p-4"
-    />
-  </div>
-
-  <div class="mt-3 flex items-center justify-end gap-2">
-    <button type="button" id="ed-cancel-btn" class="btn-sharp">CANCEL</button>
-    <button type="button" id="ed-save-btn" class="btn-sharp btn-sharp-primary">SAVE &amp; LOG ACTIVITY</button>
   </div>
 </div>
 
 <script>
-  import { hydrateMediaAndExcalidraw } from "../scripts/excalidraw-renderer";
-
-  const editor = document.getElementById("notes-editor");
-  const rendered = document.getElementById("notes-rendered");
-  const editTrigger = document.getElementById("edit-notes-btn");
-  const textarea = document.getElementById("ed-textarea") as HTMLTextAreaElement | null;
-  const preview = document.getElementById("ed-preview");
-  const panes = document.getElementById("ed-panes");
-  const fileInput = document.getElementById("ed-file-input") as HTMLInputElement | null;
-  const uploadBtn = document.getElementById("ed-upload-btn");
-  const cancelBtn = document.getElementById("ed-cancel-btn");
-  const saveBtn = document.getElementById("ed-save-btn") as HTMLButtonElement | null;
-
-  if (editor && textarea && preview && panes) {
-    const endpoint = editor.dataset.endpoint || "";
-    let previewTimer: number | undefined;
-
-    async function refreshPreview() {
-      if (!textarea || !preview) return;
-      const res = await fetch("/api/preview-markdown", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: textarea.value }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        preview.innerHTML = data.html;
-        hydrateMediaAndExcalidraw(preview);
-      }
-    }
-
-    function insertAtCursor(snippet: string) {
-      if (!textarea) return;
-      const start = textarea.selectionStart ?? textarea.value.length;
-      const end = textarea.selectionEnd ?? textarea.value.length;
-      textarea.value =
-        textarea.value.slice(0, start) + snippet + textarea.value.slice(end);
-      textarea.focus();
-      const pos = start + snippet.length;
-      textarea.setSelectionRange(pos, pos);
-      refreshPreview();
-    }
-
-    async function uploadFile(file: File) {
-      if (uploadBtn) uploadBtn.textContent = "UPLOADING...";
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch("/api/upload", { method: "POST", body: fd });
-        if (!res.ok) return alert("Upload failed");
-        const data = await res.json();
-        const label = file.name.replace(/\.[^.]+$/, "") || "Note";
-        insertAtCursor(`\n![${label}](${data.url})\n`);
-      } finally {
-        if (uploadBtn) uploadBtn.textContent = "+ INSERT IMAGE / .EXCALIDRAW";
-      }
-    }
-
-    editTrigger?.addEventListener("click", () => {
-      editor.classList.remove("hidden");
-      rendered?.classList.add("hidden");
-      editTrigger.classList.add("hidden");
-      refreshPreview();
-    });
-
-    cancelBtn?.addEventListener("click", () => {
-      editor.classList.add("hidden");
-      rendered?.classList.remove("hidden");
-      editTrigger?.classList.remove("hidden");
-    });
-
-    textarea.addEventListener("input", () => {
-      window.clearTimeout(previewTimer);
-      previewTimer = window.setTimeout(refreshPreview, 200);
-    });
-
-    textarea.addEventListener("paste", async (e) => {
-      const item = Array.from(e.clipboardData?.items ?? []).find((i) =>
-        i.type.startsWith("image/")
-      );
-      const file = item?.getAsFile();
-      if (file) {
-        e.preventDefault();
-        await uploadFile(file);
-      }
-    });
-
-    textarea.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      textarea.classList.add("border-[#ff4400]");
-    });
-    textarea.addEventListener("dragleave", () => {
-      textarea.classList.remove("border-[#ff4400]");
-    });
-    textarea.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      textarea.classList.remove("border-[#ff4400]");
-      const file = Array.from(e.dataTransfer?.files ?? []).find(
-        (f) =>
-          f.type.startsWith("image/") ||
-          f.name.toLowerCase().endsWith(".excalidraw")
-      );
-      if (file) await uploadFile(file);
-    });
-
-    uploadBtn?.addEventListener("click", () => fileInput?.click());
-    fileInput?.addEventListener("change", async () => {
-      const file = fileInput.files?.[0];
-      if (file) await uploadFile(file);
-      fileInput.value = "";
-    });
-
-    const modeBtns = editor.querySelectorAll<HTMLButtonElement>(".ed-mode-btn");
-    for (const btn of modeBtns) {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.mode;
-        for (const b of modeBtns) {
-          const borderL = b.dataset.mode !== "edit" ? "border-l border-[#121211]" : "";
-          b.className =
-            b === btn
-              ? `ed-mode-btn ${borderL} bg-[#121211] px-2.5 py-1 font-medium text-[#faf9f5]`
-              : `ed-mode-btn ${borderL} px-2.5 py-1 text-[#464541]`;
-        }
-        if (mode === "edit") {
-          panes.className = "grid gap-3 grid-cols-1";
-          textarea.classList.remove("hidden");
-          preview.classList.add("hidden");
-        } else if (mode === "preview") {
-          panes.className = "grid gap-3 grid-cols-1";
-          textarea.classList.add("hidden");
-          preview.classList.remove("hidden");
-          refreshPreview();
-        } else {
-          panes.className = "grid gap-3 md:grid-cols-2";
-          textarea.classList.remove("hidden");
-          preview.classList.remove("hidden");
-        }
-      });
-    }
-
-    saveBtn?.addEventListener("click", async () => {
-      saveBtn.disabled = true;
-      saveBtn.textContent = "SAVING...";
-      try {
-        const status = (document.getElementById("ed-status") as HTMLSelectElement)?.value;
-        const summary = (document.getElementById("ed-summary") as HTMLInputElement)?.value;
-        const githubUrl = (document.getElementById("ed-github") as HTMLInputElement | null)?.value;
-        const res = await fetch(endpoint, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: textarea.value,
-            status,
-            summary,
-            githubUrl,
-          }),
-        });
-        if (res.ok) {
-          window.location.reload();
-        } else {
-          alert("Failed to save notes.");
-        }
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "SAVE & LOG ACTIVITY";
-      }
-    });
+  if (import.meta.env.DEV) {
+    import("../scripts/notes-editor");
   }
 </script>

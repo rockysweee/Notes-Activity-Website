@@ -1,0 +1,79 @@
+.doc-editor-surface .ProseMirror {
+  min-height: 460px;
+  outline: none;
+  padding: 2rem 2.25rem;
+  background: #ffffff;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-container] {
+  display: inline-flex;
+  position: relative;
+  max-width: 100%;
+  margin: 0.75rem 0;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-container] img {
+  margin: 0;
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.doc-editor-surface .ProseMirror .ProseMirror-selectednode img,
+.doc-editor-surface .ProseMirror [data-resize-container].ProseMirror-selectednode {
+  outline: 2px solid #ff4400;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-handle] {
+  width: 10px;
+  height: 10px;
+  background: #121211;
+  border: 1px solid #faf9f5;
+  position: absolute;
+  z-index: 10;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-handle="bottom-right"] {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-handle="bottom-left"] {
+  left: -5px;
+  bottom: -5px;
+  cursor: nesw-resize;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-handle="top-right"] {
+  right: -5px;
+  top: -5px;
+  cursor: nesw-resize;
+}
+
+.doc-editor-surface .ProseMirror [data-resize-handle="top-left"] {
+  left: -5px;
+  top: -5px;
+  cursor: nwse-resize;
+}
+
+.doc-tool-btn {
+  padding: 0.25rem 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid transparent;
+  color: #121211;
+  background: transparent;
+  cursor: pointer;
+}
+
+.doc-tool-btn:hover {
+  background: #e3e0d6;
+  border-color: #d6d4cc;
+}
+
+.doc-tool-btn.is-active {
+  background: #121211;
+  color: #faf9f5;
+  border-color: #121211;
+}

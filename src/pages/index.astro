@@ -1,168 +1,177 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import ActivityHeatmap from "../components/ActivityHeatmap.astro";
-import {
-  getActivityEvents,
-  getDsaTopics,
-  getSystemDesignTopics,
-  getTodayDateString,
-} from "../lib/content";
+import { getActivityEvents, getDsaTopics, getSystemDesignTopics } from "../lib/content";
 
 const events = getActivityEvents();
 const dsaTopics = getDsaTopics();
 const sdTopics = getSystemDesignTopics();
-const today = getTodayDateString();
-const isDev = import.meta.env.DEV;
 
 const totalSolved = dsaTopics.reduce((acc, t) => acc + t.solvedCount, 0);
-const totalProblems = dsaTopics.reduce((acc, t) => acc + t.totalProblems, 0);
 const activeDays = new Set(events.map((e) => e.date)).size;
-
-const activeDsa = dsaTopics.filter(
-  (t) => t.status === "Learning" || t.status === "Needs Revision"
-);
-const activeSd = sdTopics.filter(
-  (t) => t.status === "Learning" || t.status === "Needs Revision"
-);
 ---
 
-<Layout title="rockyswee" showFooter={true}>
+<Layout title="rockyswee — Learning in Public & Portfolio" showFooter={true}>
   <div class="space-y-10">
-    <!-- Editorial Masthead -->
-    <section class="relative border border-[#121211] bg-[#faf9f5] p-6">
-      <span class="pointer-events-none absolute -left-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
-      <span class="pointer-events-none absolute -right-1.5 -top-2 font-mono text-xs text-[#ff4400]">+</span>
-
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#d6d4cc] pb-3 font-mono text-[11px]">
-        <div class="flex flex-wrap items-center gap-3 text-[#6e6d68]">
-          <span class="bg-[#121211] px-2 py-0.5 text-[#faf9f5]">
-            Day {String(activeDays).padStart(2, "0")}
-          </span>
-          <span>Solved: {totalSolved}/{totalProblems}</span>
-          <span>System Design: {sdTopics.length}</span>
-        </div>
-        <span class="text-[#ff4400]">● Live</span>
+    <!-- Hero / Portfolio Intro -->
+    <section class="border border-[#e2ddd3] bg-white p-6 md:p-8">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-[#6e6a63]">
+        <span class="inline-flex items-center gap-1.5 border border-[#e2ddd3] bg-[#f7f5f0] px-2.5 py-0.5 text-[#1f1e1b]">
+          <span class="h-1.5 w-1.5 bg-[#2d6a4f]"></span>
+          Building &amp; Learning in Public
+        </span>
+        <span>{activeDays} active {activeDays === 1 ? "day" : "days"} · {totalSolved} problems solved</span>
       </div>
 
-      <h1 class="text-3xl font-bold tracking-tight text-[#121211] md:text-4xl">
-        Notes & Activity Tracker
+      <h1 class="text-3xl font-bold tracking-tight text-[#1f1e1b] md:text-4xl">
+        Hey, I'm rockyswee
       </h1>
-      <blockquote class="mt-3 max-w-2xl border-l-2 border-[#ff4400] pl-3 text-sm italic leading-relaxed text-[#464541]">
+      <p class="mt-3 max-w-2xl text-sm leading-relaxed text-[#4c4943]">
+        I'm a software developer documenting my daily journey through Data Structures &amp; Algorithms, System Design, and backend projects. Instead of keeping scattered paper notebooks and spreadsheets, I put everything openly here so anyone learning alongside me can read, follow along, and borrow what helps.
+      </p>
+
+      <blockquote class="mt-4 max-w-2xl border-l-2 border-[#d4622a] bg-[#f7f5f0] px-3.5 py-2.5 text-sm italic text-[#4c4943]">
         "Continuous setbacks starve your love for the game."
-        <span class="ml-1.5 not-italic font-mono text-xs text-[#6e6d68]">— rockyswee</span>
+        <span class="ml-1.5 not-italic font-mono text-xs text-[#6e6a63]">— rockyswee</span>
       </blockquote>
+
+      <div class="mt-6 flex flex-wrap items-center gap-2.5">
+        <a href="/activity" class="btn-sharp btn-sharp-primary">
+          View Activity Tracker →
+        </a>
+        <a
+          href="https://github.com/rockysweee"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-sharp"
+        >
+          GitHub [↗]
+        </a>
+        <a
+          href="https://x.com/rockysweee"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-sharp"
+        >
+          X / Twitter [↗]
+        </a>
+      </div>
     </section>
 
-    <!-- Activity Heatmap -->
-    <ActivityHeatmap events={events} referenceDate={today} />
-
-    <!-- Active Tracks -->
+    <!-- How to Use This Website -->
     <section>
-      <div class="mb-3 flex items-center justify-between border-b border-[#121211] pb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#121211]">
-        <span>Active Tracks</span>
-        <span class="text-[#6e6d68]">{activeDsa.length + activeSd.length} in progress</span>
+      <div class="mb-3 border-b border-[#e2ddd3] pb-2">
+        <h2 class="text-base font-semibold text-[#1f1e1b]">How to Use This Website</h2>
+        <p class="mt-0.5 text-xs text-[#6e6a63]">
+          New here? Everything is organized in the left sidebar into three main parts:
+        </p>
       </div>
 
-      {activeDsa.length === 0 && activeSd.length === 0 ? (
-        <div class="border border-dashed border-[#9c9a92] bg-[#faf9f5] px-6 py-10 text-center">
-          <p class="font-mono text-xs font-semibold uppercase text-[#121211]">
-            No active topics yet
+      <div class="grid gap-4 sm:grid-cols-3">
+        <a href="/activity" class="group border border-[#e2ddd3] bg-white p-4 transition-colors hover:border-[#1f1e1b]">
+          <div class="mb-2 font-mono text-[11px] font-semibold text-[#d4622a]">01 · Activity</div>
+          <h3 class="text-sm font-bold text-[#1f1e1b] group-hover:underline">Daily Consistency Log</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-[#6e6a63]">
+            Click any green square on the heatmap to see the exact problems, notes, or code added that day.
           </p>
-          <p class="mt-1.5 text-xs text-[#6e6d68]">
-            {isDev
-              ? 'Click [+] next to DSA or System Design in the left rail to start your first page.'
-              : "Active study tracks will appear here once published."}
-          </p>
-        </div>
-      ) : (
-        <div class="grid gap-4 sm:grid-cols-2">
-          {activeDsa.slice(0, 4).map((topic) => (
-            <a
-              href={`/dsa/${topic.slug}/notes`}
-              class="group flex flex-col justify-between border border-[#121211] bg-[#faf9f5] p-4 transition-colors hover:bg-[#121211] hover:text-[#faf9f5]"
-            >
-              <div>
-                <div class="mb-2 flex items-center justify-between font-mono text-[10px]">
-                  <span class="border border-current px-1.5 py-0.5">DSA</span>
-                  <span class="uppercase text-[#ff4400]">{topic.status}</span>
-                </div>
-                <h3 class="text-base font-bold tracking-tight">{topic.title}</h3>
-                <p class="mt-1 line-clamp-2 text-xs text-[#6e6d68] group-hover:text-[#d6d4cc]">
-                  {topic.summary}
-                </p>
-              </div>
-              <div class="mt-4 flex items-center justify-between border-t border-[#d6d4cc] pt-2.5 font-mono text-[11px] group-hover:border-[#464541]">
-                <span>{topic.solvedCount}/{topic.totalProblems} solved</span>
-                <span>Open [→]</span>
-              </div>
-            </a>
-          ))}
+        </a>
 
-          {activeSd.slice(0, 4).map((topic) => (
-            <a
-              href={`/system-design/${topic.slug}`}
-              class="group flex flex-col justify-between border border-[#121211] bg-[#faf9f5] p-4 transition-colors hover:bg-[#121211] hover:text-[#faf9f5]"
-            >
-              <div>
-                <div class="mb-2 flex items-center justify-between font-mono text-[10px]">
-                  <span class="border border-current px-1.5 py-0.5">System Design</span>
-                  <span class="uppercase text-[#ff4400]">{topic.status}</span>
-                </div>
-                <h3 class="text-base font-bold tracking-tight">{topic.title}</h3>
-                <p class="mt-1 line-clamp-2 text-xs text-[#6e6d68] group-hover:text-[#d6d4cc]">
-                  {topic.summary}
-                </p>
-              </div>
-              <div class="mt-4 flex items-center justify-between border-t border-[#d6d4cc] pt-2.5 font-mono text-[11px] group-hover:border-[#464541]">
-                <span>{topic.lastPracticed || "Draft"}</span>
-                <span>Open [→]</span>
-              </div>
-            </a>
-          ))}
+        <div class="border border-[#e2ddd3] bg-white p-4">
+          <div class="mb-2 font-mono text-[11px] font-semibold text-[#2d6a4f]">02 · DSA</div>
+          <h3 class="text-sm font-bold text-[#1f1e1b]">Structured Topic Roadmap</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-[#6e6a63]">
+            Open any topic in the sidebar for 4 views: <strong>Handwritten Notes</strong>, <strong>Notes</strong>, <strong>Problem Tracker</strong>, and collapsible <strong>Code</strong>.
+          </p>
         </div>
-      )}
+
+        <div class="border border-[#e2ddd3] bg-white p-4">
+          <div class="mb-2 font-mono text-[11px] font-semibold text-[#1f1e1b]">03 · System Design</div>
+          <h3 class="text-sm font-bold text-[#1f1e1b]">Architecture &amp; Diagrams</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-[#6e6a63]">
+            Deep-dive study notes with inline Excalidraw sketches, trade-off tables, and links to code prototypes.
+          </p>
+        </div>
+      </div>
     </section>
 
-    <!-- Chronological Feed -->
-    <section>
-      <div class="mb-3 flex items-center justify-between border-b border-[#121211] pb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#121211]">
-        <span>Recent Activity</span>
-        <span class="text-[#6e6d68]">Latest {Math.min(events.length, 10)}</span>
-      </div>
-
-      {events.length === 0 ? (
-        <div class="border border-dashed border-[#9c9a92] bg-[#faf9f5] px-6 py-8 text-center font-mono text-xs text-[#6e6d68]">
-          No activity logged yet
+    <!-- What's Published Right Now (Quick Links to Notes) -->
+    {(dsaTopics.length > 0 || sdTopics.length > 0) && (
+      <section>
+        <div class="mb-3 flex items-center justify-between border-b border-[#e2ddd3] pb-2">
+          <h2 class="text-base font-semibold text-[#1f1e1b]">Explore My Notes</h2>
+          <span class="font-mono text-xs text-[#6e6a63]">Press Ctrl+K anytime to search</span>
         </div>
-      ) : (
-        <div class="divide-y divide-[#d6d4cc] border border-[#121211] bg-[#faf9f5]">
-          {events.slice(0, 10).map((ev) => (
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          {dsaTopics.map((t) => (
             <a
-              href={ev.href}
-              class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-[#eceae3]"
+              href={`/dsa/${t.slug}/notes`}
+              class="flex items-center justify-between border border-[#e2ddd3] bg-white px-4 py-3 transition-colors hover:border-[#1f1e1b]"
             >
-              <div class="flex min-w-0 items-center gap-2.5">
-                <span class={`font-mono text-[10px] font-semibold uppercase ${
-                  ev.type === "problem"
-                    ? "text-[#0d9448]"
-                    : ev.type === "code"
-                    ? "text-indigo-700"
-                    : "text-[#ff4400]"
-                }`}>
-                  [{ev.type}]
-                </span>
-                <span class="truncate font-medium text-[#121211]">{ev.title}</span>
+              <div class="min-w-0">
+                <div class="font-mono text-[10px] text-[#2d6a4f]">DSA</div>
+                <div class="truncate text-sm font-semibold text-[#1f1e1b]">{t.title}</div>
+                <div class="truncate text-xs text-[#6e6a63]">{t.solvedCount}/{t.totalProblems} problems · {t.handwrittenCount} paper notes</div>
               </div>
-              <div class="flex shrink-0 items-center gap-2 font-mono text-[11px]">
-                <span class="hidden border border-[#d6d4cc] bg-[#f4f3ee] px-1.5 py-0.5 text-[10px] text-[#6e6d68] sm:inline">
-                  {ev.topicTitle}
-                </span>
-                <span class="text-[#6e6d68]">{ev.date}</span>
+              <span class="ml-3 font-mono text-xs text-[#6e6a63]">→</span>
+            </a>
+          ))}
+
+          {sdTopics.map((t) => (
+            <a
+              href={`/system-design/${t.slug}`}
+              class="flex items-center justify-between border border-[#e2ddd3] bg-white px-4 py-3 transition-colors hover:border-[#1f1e1b]"
+            >
+              <div class="min-w-0">
+                <div class="font-mono text-[10px] text-[#d4622a]">System Design</div>
+                <div class="truncate text-sm font-semibold text-[#1f1e1b]">{t.title}</div>
+                <div class="truncate text-xs text-[#6e6a63]">{t.summary}</div>
               </div>
+              <span class="ml-3 font-mono text-xs text-[#6e6a63]">→</span>
             </a>
           ))}
         </div>
-      )}
+      </section>
+    )}
+
+    <!-- Projects Showcase -->
+    <section>
+      <div class="mb-3 flex items-center justify-between border-b border-[#e2ddd3] pb-2">
+        <h2 class="text-base font-semibold text-[#1f1e1b]">Projects</h2>
+        <a
+          href="https://github.com/rockysweee"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="font-mono text-xs text-[#6e6a63] hover:text-[#1f1e1b]"
+        >
+          More on GitHub [↗]
+        </a>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <a
+          href="/activity"
+          class="flex flex-col justify-between border border-[#e2ddd3] bg-white p-4 transition-colors hover:border-[#1f1e1b]"
+        >
+          <div>
+            <div class="mb-2 flex items-center justify-between font-mono text-[10px] text-[#6e6a63]">
+              <span class="border border-[#e2ddd3] bg-[#f7f5f0] px-1.5 py-0.5 text-[#1f1e1b]">Live Project</span>
+              <span>Astro · TypeScript</span>
+            </div>
+            <h3 class="text-sm font-bold text-[#1f1e1b]">Public Learning Garden &amp; Activity Tracker</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#6e6a63]">
+              A fast static digital garden with an auto-synced activity heatmap, Word-style rich editor, handwritten notes gallery, and bidirectional problem-to-code linking.
+            </p>
+          </div>
+          <div class="mt-4 font-mono text-[11px] text-[#d4622a]">Explore Activity →</div>
+        </a>
+
+        <div class="flex flex-col justify-center border border-dashed border-[#c8c1b4] bg-white/60 p-5 text-center">
+          <p class="font-mono text-xs font-semibold text-[#1f1e1b]">More projects coming soon</p>
+          <p class="mt-1 text-xs text-[#6e6a63]">
+            Building Spring Boot &amp; System Design prototypes alongside my daily DSA practice.
+          </p>
+        </div>
+      </div>
     </section>
   </div>
 </Layout>

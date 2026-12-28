@@ -5,18 +5,14 @@ import path from "path";
 import {
   createDsaTopic,
   createSystemDesignTopic,
+  reorderSystemDesignTopics,
   saveDsaCodeFiles,
+  saveDsaHandwrittenNotes,
   saveDsaProblems,
   saveDsaTopicMarkdown,
   saveSystemDesignTopicMarkdown,
 } from "./src/lib/content.ts";
-import { renderMarkdown } from "./src/lib/markdown.ts";
 
-/**
- * Local-only dev middleware so you can edit notes, problems, code files,
- * and upload images/Excalidraw files during `astro dev`, while `astro build`
- * outputs 100% pure static HTML for Vercel.
- */
 function localEditorApiPlugin() {
   return {
     name: "local-editor-api",
@@ -31,15 +27,15 @@ function localEditorApiPlugin() {
           res.end(JSON.stringify(data));
         };
 
-        try {
-          // Read raw body buffer
+        const readRawBody = async () => {
           const chunks = [];
-          for await (const chunk of req) {
-            chunks.push(chunk);
-          }
-          const rawBody = Buffer.concat(chunks);
+          for await (const chunk of req) chunks.push(chunk);
+          return Buffer.concat(chunks);
+        };
 
+        try {
           if (url === "/api/upload" && req.method === "POST") {
+            const rawBody = await readRawBody();
             const webReq = new Request("http://localhost/api/upload", {
               method: "POST",
               headers: req.headers,
@@ -50,24 +46,60 @@ function localEditorApiPlugin() {
             if (!file || typeof file === "string") {
               return sendJson(400, { error: "No file provided" });
             }
-            const buffer = Buffer.from(await file.arrayBuffer());
             const uploadsDir = path.join(process.cwd(), "public", "uploads");
-            if (!fs.existsSync(uploadsDir)) {
-              fs.mkdirSync(uploadsDir, { recursive: true });
-            }
+            fs.mkdirSync(uploadsDir, { recursive: true });
             const safeName = file.name
               .toLowerCase()
               .replace(/[^a-z0-9._-]+/g, "-")
               .replace(/^-+|-+$/g, "");
             const fileName = `${Date.now()}-${safeName || "note.png"}`;
-            fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+            fs.writeFileSync(
+              path.join(uploadsDir, fileName),
+              Buffer.from(await file.arrayBuffer())
+            );
             return sendJson(200, { url: `/uploads/${fileName}` });
           }
 
+          if (req.method !== "POST" && req.method !== "PUT") {
+            return sendJson(405, { error: "Method not allowed" });
+          }
+
+          const rawBody = await readRawBody();
           const body = rawBody.length ? JSON.parse(rawBody.toString("utf-8")) : {};
 
-          if (url === "/api/preview-markdown" && req.method === "POST") {
-            return sendJson(200, { html: renderMarkdown(body.content || "") });
+          if (url === "/api/fetch-image" && req.method === "POST") {
+            const imageUrl = typeof body.url === "string" ? body.url : "";
+            if (!/^https?:\/\//i.test(imageUrl)) {
+              return sendJson(400, { error: "Invalid image URL" });
+            }
+            try {
+              const imgRes = await fetch(imageUrl);
+              if (!imgRes.ok) return sendJson(400, { error: "Fetch failed" });
+              const contentType = imgRes.headers.get("content-type") || "";
+              if (!contentType.startsWith("image/")) {
+                return sendJson(400, { error: "Not an image" });
+              }
+              const extMap = {
+                "image/png": "png",
+                "image/jpeg": "jpg",
+                "image/jpg": "jpg",
+                "image/webp": "webp",
+                "image/gif": "gif",
+                "image/svg+xml": "svg",
+              };
+              const mime = contentType.split(";")[0].trim().toLowerCase();
+              const ext = extMap[mime] || "png";
+              const uploadsDir = path.join(process.cwd(), "public", "uploads");
+              fs.mkdirSync(uploadsDir, { recursive: true });
+              const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+              fs.writeFileSync(
+                path.join(uploadsDir, fileName),
+                Buffer.from(await imgRes.arrayBuffer())
+              );
+              return sendJson(200, { url: `/uploads/${fileName}` });
+            } catch {
+              return sendJson(400, { error: "Could not download image" });
+            }
           }
 
           if (url === "/api/topics" && req.method === "POST") {
@@ -77,73 +109,72 @@ function localEditorApiPlugin() {
 
             if (body.kind === "dsa") {
               const created = createDsaTopic(title, summary);
-              return sendJson(200, {
-                topic: created,
-                href: `/dsa/${created.slug}/notes`,
-              });
+              return sendJson(200, { href: `/dsa/${created.slug}/notes` });
             }
             if (body.kind === "system-design") {
               const created = createSystemDesignTopic(title, summary);
-              return sendJson(200, {
-                topic: created,
-                href: `/system-design/${created.slug}`,
-              });
+              return sendJson(200, { href: `/system-design/${created.slug}` });
             }
             return sendJson(400, { error: "Invalid kind" });
           }
 
-          const dsaProblemsMatch = url.match(/^\/api\/dsa\/([^/]+)\/problems$/);
-          if (dsaProblemsMatch && req.method === "PUT") {
-            const updated = saveDsaProblems(
-              dsaProblemsMatch[1],
-              Array.isArray(body.problems) ? body.problems : [],
-              Array.isArray(body.newlySolvedTitles) ? body.newlySolvedTitles : []
-            );
-            return updated
-              ? sendJson(200, updated)
-              : sendJson(404, { error: "Topic not found" });
-          }
+          if (req.method === "PUT") {
+            const respond = (ok) =>
+              ok ? sendJson(200, { ok: true }) : sendJson(404, { error: "Not found" });
 
-          const dsaCodeMatch = url.match(/^\/api\/dsa\/([^/]+)\/code$/);
-          if (dsaCodeMatch && req.method === "PUT") {
-            const updated = saveDsaCodeFiles(
-              dsaCodeMatch[1],
-              Array.isArray(body.codeFiles) ? body.codeFiles : [],
-              typeof body.changedFilename === "string"
-                ? body.changedFilename
-                : undefined
-            );
-            return updated
-              ? sendJson(200, updated)
-              : sendJson(404, { error: "Topic not found" });
-          }
-
-          const dsaNotesMatch = url.match(/^\/api\/dsa\/([^/]+)$/);
-          if (dsaNotesMatch && req.method === "PUT") {
-            const updated = saveDsaTopicMarkdown(
-              dsaNotesMatch[1],
-              { status: body.status, summary: body.summary },
-              body.content ?? ""
-            );
-            return updated
-              ? sendJson(200, updated)
-              : sendJson(404, { error: "Topic not found" });
-          }
-
-          const sdMatch = url.match(/^\/api\/system-design\/([^/]+)$/);
-          if (sdMatch && req.method === "PUT") {
-            const updated = saveSystemDesignTopicMarkdown(
-              sdMatch[1],
-              {
-                status: body.status,
-                summary: body.summary,
-                githubUrl: body.githubUrl,
-              },
-              body.content ?? ""
-            );
-            return updated
-              ? sendJson(200, updated)
-              : sendJson(404, { error: "Topic not found" });
+            let m;
+            if ((m = url.match(/^\/api\/dsa\/([^/]+)\/handwritten$/))) {
+              return respond(
+                saveDsaHandwrittenNotes(
+                  m[1],
+                  Array.isArray(body.notes) ? body.notes : [],
+                  Array.isArray(body.addedItems) ? body.addedItems : []
+                )
+              );
+            }
+            if ((m = url.match(/^\/api\/dsa\/([^/]+)\/problems$/))) {
+              return respond(
+                saveDsaProblems(
+                  m[1],
+                  Array.isArray(body.problems) ? body.problems : [],
+                  Array.isArray(body.newlySolvedTitles) ? body.newlySolvedTitles : []
+                )
+              );
+            }
+            if ((m = url.match(/^\/api\/dsa\/([^/]+)\/code$/))) {
+              return respond(
+                saveDsaCodeFiles(
+                  m[1],
+                  Array.isArray(body.codeFiles) ? body.codeFiles : [],
+                  typeof body.changedFilename === "string" ? body.changedFilename : undefined
+                )
+              );
+            }
+            if ((m = url.match(/^\/api\/dsa\/([^/]+)$/))) {
+              return respond(
+                saveDsaTopicMarkdown(
+                  m[1],
+                  { status: body.status, summary: body.summary },
+                  body.content ?? ""
+                )
+              );
+            }
+            if (url === "/api/system-design/reorder") {
+              return respond(reorderSystemDesignTopics(body.slugs));
+            }
+            if ((m = url.match(/^\/api\/system-design\/([^/]+)$/))) {
+              return respond(
+                saveSystemDesignTopicMarkdown(
+                  m[1],
+                  {
+                    status: body.status,
+                    summary: body.summary,
+                    githubUrl: body.githubUrl,
+                  },
+                  body.content ?? ""
+                )
+              );
+            }
           }
 
           return sendJson(404, { error: "Not found" });

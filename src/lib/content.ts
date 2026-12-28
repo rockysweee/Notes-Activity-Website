@@ -3,16 +3,14 @@ import path from "path";
 import matter from "gray-matter";
 import type {
   ActivityEvent,
+  BaseTopicFrontmatter,
   CodeFileItem,
   DsaTopicDetail,
-  DsaTopicFrontmatter,
-  DsaTopicSummary,
+  HandwrittenNoteItem,
   ProblemItem,
   SearchItem,
-  SidebarData,
   SystemDesignFrontmatter,
   SystemDesignTopicDetail,
-  SystemDesignTopicSummary,
   TopicStatus,
 } from "./types";
 
@@ -37,167 +35,136 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function ensureDir(dir: string) {
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-}
-
-function readRawActivityEvents(): ActivityEvent[] {
-  if (!fs.existsSync(ACTIVITY_FILE)) return [];
+function readJson<T>(filePath: string, fallback: T): T {
+  if (!fs.existsSync(filePath)) return fallback;
   try {
-    const raw = fs.readFileSync(ACTIVITY_FILE, "utf-8");
-    return JSON.parse(raw) as ActivityEvent[];
+    return JSON.parse(fs.readFileSync(filePath, "utf-8")) as T;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-function isActivityEventValid(ev: ActivityEvent): boolean {
-  if (ev.category === "dsa") {
-    const topicDir = path.join(DSA_DIR, ev.topicSlug);
-    if (!fs.existsSync(path.join(topicDir, "index.md"))) return false;
+function writeJson(filePath: string, data: unknown) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf-8");
+}
 
-    if (ev.type === "problem") {
-      const targetTitle = ev.title.replace(/^Solved:\s*/i, "").trim();
-      const problems = readProblems(topicDir);
-      return problems.some(
-        (p) => p.status === "Solved" && p.title.trim() === targetTitle
-      );
+function touchLastPracticed(topicDir: string) {
+  const mdPath = path.join(topicDir, "index.md");
+  if (!fs.existsSync(mdPath)) return;
+  const parsed = matter(fs.readFileSync(mdPath, "utf-8"));
+  parsed.data.lastPracticed = getTodayDateString();
+  fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
+}
+
+function listTopicSlugs(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, "index.md")))
+    .map((e) => e.name);
+}
+
+function filterValidEvents(raw: ActivityEvent[]): ActivityEvent[] {
+  const dsaCache = new Map<string, DsaTopicDetail | null>();
+  const sdExists = new Map<string, boolean>();
+
+  const getCachedDsa = (slug: string) => {
+    if (!dsaCache.has(slug)) dsaCache.set(slug, getDsaTopic(slug));
+    return dsaCache.get(slug) ?? null;
+  };
+
+  return raw.filter((ev) => {
+    if (ev.category === "dsa") {
+      const topic = getCachedDsa(ev.topicSlug);
+      if (!topic) return false;
+
+      if (ev.type === "problem") {
+        const targetTitle = ev.title.replace(/^Solved:\s*/i, "").trim();
+        return topic.problems.some(
+          (p) => p.status === "Solved" && p.title.trim() === targetTitle
+        );
+      }
+      if (ev.type === "code") {
+        const targetFile = ev.title.replace(/^Updated code:\s*/i, "").trim();
+        return topic.codeFiles.some((f) => f.filename.trim() === targetFile);
+      }
+      if (ev.type === "handwritten") {
+        const m = ev.href.match(/#hw-(.+)$/);
+        return m
+          ? topic.handwrittenNotes.some((n) => n.id === m[1])
+          : topic.handwrittenNotes.length > 0;
+      }
+      return true;
     }
 
-    if (ev.type === "code") {
-      const targetFile = ev.title.replace(/^Updated code:\s*/i, "").trim();
-      const codeFiles = readCodeFiles(topicDir);
-      return codeFiles.some((f) => f.filename.trim() === targetFile);
+    if (ev.category === "system-design") {
+      if (!sdExists.has(ev.topicSlug)) {
+        sdExists.set(
+          ev.topicSlug,
+          fs.existsSync(path.join(SD_DIR, ev.topicSlug, "index.md"))
+        );
+      }
+      return sdExists.get(ev.topicSlug) ?? false;
     }
 
     return true;
-  }
-
-  if (ev.category === "system-design") {
-    return fs.existsSync(path.join(SD_DIR, ev.topicSlug, "index.md"));
-  }
-
-  return true;
+  });
 }
 
 function pruneActivityFile(): ActivityEvent[] {
-  const raw = readRawActivityEvents();
-  const valid = raw.filter(isActivityEventValid);
+  const raw = readJson<ActivityEvent[]>(ACTIVITY_FILE, []);
+  const valid = filterValidEvents(raw);
   if (valid.length !== raw.length && fs.existsSync(ACTIVITY_FILE)) {
-    fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(valid, null, 2), "utf-8");
+    writeJson(ACTIVITY_FILE, valid);
   }
   return valid.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
 export function getActivityEvents(): ActivityEvent[] {
-  return readRawActivityEvents()
-    .filter(isActivityEventValid)
-    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  const raw = readJson<ActivityEvent[]>(ACTIVITY_FILE, []);
+  return filterValidEvents(raw).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
 export function recordActivityEvent(
-  event: Omit<ActivityEvent, "id" | "timestamp" | "date"> & { date?: string }
+  event: Omit<ActivityEvent, "id" | "timestamp" | "date">
 ): ActivityEvent[] {
-  ensureDir(CONTENT_DIR);
   const events = pruneActivityFile();
-  const date = event.date ?? getTodayDateString();
+  const date = getTodayDateString();
   const nowIso = new Date().toISOString();
 
   if (event.type === "notes" || event.type === "code") {
-    const existingIdx = events.findIndex(
+    const idx = events.findIndex(
       (e) =>
         e.date === date &&
         e.type === event.type &&
         e.topicSlug === event.topicSlug &&
         e.title === event.title
     );
-    if (existingIdx !== -1) {
-      events[existingIdx] = {
-        ...events[existingIdx],
-        href: event.href,
-        timestamp: nowIso,
-      };
-      fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(events, null, 2), "utf-8");
+    if (idx !== -1) {
+      events[idx] = { ...events[idx], href: event.href, timestamp: nowIso };
+      writeJson(ACTIVITY_FILE, events);
       return events;
     }
   }
 
-  if (event.type === "problem") {
-    const duplicate = events.some(
-      (e) =>
-        e.date === date &&
-        e.type === "problem" &&
-        e.topicSlug === event.topicSlug &&
-        e.title === event.title
-    );
-    if (duplicate) return events;
+  if (event.type === "problem" || event.type === "handwritten") {
+    if (events.some((e) => e.date === date && e.type === event.type && e.href === event.href)) {
+      return events;
+    }
   }
 
-  const newEvent: ActivityEvent = {
-    ...event,
-    id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    date,
-    timestamp: nowIso,
-  };
-
-  const updated = [newEvent, ...events];
-  fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(updated, null, 2), "utf-8");
+  const updated: ActivityEvent[] = [
+    {
+      ...event,
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date,
+      timestamp: nowIso,
+    },
+    ...events,
+  ];
+  writeJson(ACTIVITY_FILE, updated);
   return updated;
-}
-
-function readProblems(topicDir: string): ProblemItem[] {
-  const filePath = path.join(topicDir, "problems.json");
-  if (!fs.existsSync(filePath)) return [];
-  try {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8")) as ProblemItem[];
-  } catch {
-    return [];
-  }
-}
-
-function readCodeFiles(topicDir: string): CodeFileItem[] {
-  const filePath = path.join(topicDir, "code.json");
-  if (!fs.existsSync(filePath)) return [];
-  try {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8")) as CodeFileItem[];
-  } catch {
-    return [];
-  }
-}
-
-export function getDsaTopics(): DsaTopicSummary[] {
-  if (!fs.existsSync(DSA_DIR)) return [];
-  const entries = fs.readdirSync(DSA_DIR, { withFileTypes: true });
-  const topics: DsaTopicSummary[] = [];
-
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const topicDir = path.join(DSA_DIR, entry.name);
-    const mdPath = path.join(topicDir, "index.md");
-    if (!fs.existsSync(mdPath)) continue;
-
-    const raw = fs.readFileSync(mdPath, "utf-8");
-    const { data } = matter(raw);
-    const problems = readProblems(topicDir);
-    const codeFiles = readCodeFiles(topicDir);
-    const solvedCount = problems.filter((p) => p.status === "Solved").length;
-
-    topics.push({
-      slug: entry.name,
-      title: (data.title as string) || entry.name,
-      status: (data.status as TopicStatus) || "Learning",
-      lastPracticed: (data.lastPracticed as string) || "",
-      summary: (data.summary as string) || "",
-      order: typeof data.order === "number" ? data.order : 99,
-      solvedCount,
-      totalProblems: problems.length,
-      codeCount: codeFiles.length,
-    });
-  }
-
-  return topics.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
 
 export function getDsaTopic(slug: string): DsaTopicDetail | null {
@@ -205,11 +172,13 @@ export function getDsaTopic(slug: string): DsaTopicDetail | null {
   const mdPath = path.join(topicDir, "index.md");
   if (!fs.existsSync(mdPath)) return null;
 
-  const raw = fs.readFileSync(mdPath, "utf-8");
-  const { data, content } = matter(raw);
-  const problems = readProblems(topicDir);
-  const codeFiles = readCodeFiles(topicDir);
-  const solvedCount = problems.filter((p) => p.status === "Solved").length;
+  const { data, content } = matter(fs.readFileSync(mdPath, "utf-8"));
+  const problems = readJson<ProblemItem[]>(path.join(topicDir, "problems.json"), []);
+  const codeFiles = readJson<CodeFileItem[]>(path.join(topicDir, "code.json"), []);
+  const handwrittenNotes = readJson<HandwrittenNoteItem[]>(
+    path.join(topicDir, "handwritten.json"),
+    []
+  );
 
   return {
     slug,
@@ -218,34 +187,45 @@ export function getDsaTopic(slug: string): DsaTopicDetail | null {
     lastPracticed: (data.lastPracticed as string) || "",
     summary: (data.summary as string) || "",
     order: typeof data.order === "number" ? data.order : 99,
-    solvedCount,
+    solvedCount: problems.filter((p) => p.status === "Solved").length,
     totalProblems: problems.length,
     codeCount: codeFiles.length,
+    handwrittenCount: handwrittenNotes.length,
     content: content.trim(),
     problems,
     codeFiles,
+    handwrittenNotes,
   };
+}
+
+export function getDsaTopics(): DsaTopicDetail[] {
+  return listTopicSlugs(DSA_DIR)
+    .map(getDsaTopic)
+    .filter((t): t is DsaTopicDetail => Boolean(t))
+    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
 
 export function saveDsaTopicMarkdown(
   slug: string,
-  frontmatter: Partial<DsaTopicFrontmatter>,
-  markdownBody: string
-): DsaTopicDetail | null {
+  frontmatter: Partial<BaseTopicFrontmatter>,
+  docBody: string
+): boolean {
   const existing = getDsaTopic(slug);
-  if (!existing) return null;
+  if (!existing) return false;
 
-  const today = getTodayDateString();
-  const nextData: DsaTopicFrontmatter = {
+  const nextData: BaseTopicFrontmatter = {
     title: frontmatter.title ?? existing.title,
     status: frontmatter.status ?? existing.status,
-    lastPracticed: today,
+    lastPracticed: getTodayDateString(),
     summary: frontmatter.summary ?? existing.summary,
     order: frontmatter.order ?? existing.order,
   };
 
-  const fileContent = matter.stringify(markdownBody.trim() + "\n", nextData);
-  fs.writeFileSync(path.join(DSA_DIR, slug, "index.md"), fileContent, "utf-8");
+  fs.writeFileSync(
+    path.join(DSA_DIR, slug, "index.md"),
+    matter.stringify(docBody.trim() + "\n", nextData),
+    "utf-8"
+  );
 
   recordActivityEvent({
     type: "notes",
@@ -257,31 +237,53 @@ export function saveDsaTopicMarkdown(
     weight: 1,
   });
 
-  return getDsaTopic(slug);
+  return true;
+}
+
+export function saveDsaHandwrittenNotes(
+  slug: string,
+  notes: HandwrittenNoteItem[],
+  addedItems: HandwrittenNoteItem[] = []
+): boolean {
+  const existing = getDsaTopic(slug);
+  if (!existing) return false;
+
+  const topicDir = path.join(DSA_DIR, slug);
+  writeJson(path.join(topicDir, "handwritten.json"), notes);
+
+  if (addedItems.length > 0) {
+    touchLastPracticed(topicDir);
+    for (const item of addedItems) {
+      recordActivityEvent({
+        type: "handwritten",
+        category: "dsa",
+        topicSlug: slug,
+        topicTitle: existing.title,
+        title: `Added handwritten note: ${item.caption || existing.title}`,
+        href: `/dsa/${slug}/handwritten#hw-${item.id}`,
+        weight: 1,
+      });
+    }
+  } else {
+    pruneActivityFile();
+  }
+
+  return true;
 }
 
 export function saveDsaProblems(
   slug: string,
   problems: ProblemItem[],
   newlySolvedTitles: string[] = []
-): DsaTopicDetail | null {
+): boolean {
   const existing = getDsaTopic(slug);
-  if (!existing) return null;
+  if (!existing) return false;
 
   const topicDir = path.join(DSA_DIR, slug);
-  fs.writeFileSync(
-    path.join(topicDir, "problems.json"),
-    JSON.stringify(problems, null, 2),
-    "utf-8"
-  );
+  writeJson(path.join(topicDir, "problems.json"), problems);
 
   if (newlySolvedTitles.length > 0) {
-    const mdPath = path.join(topicDir, "index.md");
-    const raw = fs.readFileSync(mdPath, "utf-8");
-    const parsed = matter(raw);
-    parsed.data.lastPracticed = getTodayDateString();
-    fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
-
+    touchLastPracticed(topicDir);
     for (const title of newlySolvedTitles) {
       const matched = problems.find(
         (p) => p.status === "Solved" && p.title.trim() === title.trim()
@@ -298,36 +300,26 @@ export function saveDsaProblems(
         weight: 2,
       });
     }
+  } else {
+    pruneActivityFile();
   }
 
-  // Remove stale activity entries if a problem was deleted or un-solved
-  pruneActivityFile();
-
-  return getDsaTopic(slug);
+  return true;
 }
 
 export function saveDsaCodeFiles(
   slug: string,
   codeFiles: CodeFileItem[],
   changedFilename?: string
-): DsaTopicDetail | null {
+): boolean {
   const existing = getDsaTopic(slug);
-  if (!existing) return null;
+  if (!existing) return false;
 
   const topicDir = path.join(DSA_DIR, slug);
-  fs.writeFileSync(
-    path.join(topicDir, "code.json"),
-    JSON.stringify(codeFiles, null, 2),
-    "utf-8"
-  );
+  writeJson(path.join(topicDir, "code.json"), codeFiles);
 
   if (changedFilename) {
-    const mdPath = path.join(topicDir, "index.md");
-    const raw = fs.readFileSync(mdPath, "utf-8");
-    const parsed = matter(raw);
-    parsed.data.lastPracticed = getTodayDateString();
-    fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
-
+    touchLastPracticed(topicDir);
     const matched = codeFiles.find(
       (f) => f.filename.trim() === changedFilename.trim()
     );
@@ -337,94 +329,21 @@ export function saveDsaCodeFiles(
       topicSlug: slug,
       topicTitle: existing.title,
       title: `Updated code: ${changedFilename}`,
-      href: matched
-        ? `/dsa/${slug}/code#code-${matched.id}`
-        : `/dsa/${slug}/code`,
+      href: matched ? `/dsa/${slug}/code#code-${matched.id}` : `/dsa/${slug}/code`,
       weight: 1,
     });
+  } else {
+    pruneActivityFile();
   }
 
-  // Remove stale activity entries if a code file was deleted or renamed
-  pruneActivityFile();
-
-  return getDsaTopic(slug);
+  return true;
 }
 
-export function createDsaTopic(title: string, summary: string): DsaTopicDetail {
-  ensureDir(DSA_DIR);
-  const slug = slugify(title) || `topic-${Date.now()}`;
-  const topicDir = path.join(DSA_DIR, slug);
-  ensureDir(topicDir);
-
-  const existingTopics = getDsaTopics();
-  const today = getTodayDateString();
-  const frontmatter: DsaTopicFrontmatter = {
-    title: title.trim(),
-    status: "Learning",
-    lastPracticed: today,
-    summary: summary.trim() || "Notes, problem tracker, and code files.",
-    order: existingTopics.length + 1,
-  };
-
-  const body = `## Overview\n\nStart writing your ${title.trim()} notes here. You can paste or drag-and-drop handwritten note images or \`.excalidraw\` files directly into this editor.\n`;
-  fs.writeFileSync(
-    path.join(topicDir, "index.md"),
-    matter.stringify(body, frontmatter),
-    "utf-8"
-  );
-  fs.writeFileSync(path.join(topicDir, "problems.json"), "[]\n", "utf-8");
-  fs.writeFileSync(path.join(topicDir, "code.json"), "[]\n", "utf-8");
-
-  recordActivityEvent({
-    type: "topic",
-    category: "dsa",
-    topicSlug: slug,
-    topicTitle: frontmatter.title,
-    title: `Started topic: ${frontmatter.title}`,
-    href: `/dsa/${slug}/notes`,
-    weight: 2,
-  });
-
-  return getDsaTopic(slug)!;
-}
-
-export function getSystemDesignTopics(): SystemDesignTopicSummary[] {
-  if (!fs.existsSync(SD_DIR)) return [];
-  const entries = fs.readdirSync(SD_DIR, { withFileTypes: true });
-  const topics: SystemDesignTopicSummary[] = [];
-
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const mdPath = path.join(SD_DIR, entry.name, "index.md");
-    if (!fs.existsSync(mdPath)) continue;
-
-    const raw = fs.readFileSync(mdPath, "utf-8");
-    const { data } = matter(raw);
-
-    topics.push({
-      slug: entry.name,
-      title: (data.title as string) || entry.name,
-      status: (data.status as TopicStatus) || "Learning",
-      lastPracticed: (data.lastPracticed as string) || "",
-      summary: (data.summary as string) || "",
-      resources: Array.isArray(data.resources) ? data.resources : [],
-      githubUrl: (data.githubUrl as string) || "",
-      order: typeof data.order === "number" ? data.order : 99,
-    });
-  }
-
-  return topics.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
-}
-
-export function getSystemDesignTopic(
-  slug: string
-): SystemDesignTopicDetail | null {
+export function getSystemDesignTopic(slug: string): SystemDesignTopicDetail | null {
   const mdPath = path.join(SD_DIR, slug, "index.md");
   if (!fs.existsSync(mdPath)) return null;
 
-  const raw = fs.readFileSync(mdPath, "utf-8");
-  const { data, content } = matter(raw);
-
+  const { data, content } = matter(fs.readFileSync(mdPath, "utf-8"));
   return {
     slug,
     title: (data.title as string) || slug,
@@ -438,125 +357,155 @@ export function getSystemDesignTopic(
   };
 }
 
+export function getSystemDesignTopics(): SystemDesignTopicDetail[] {
+  return listTopicSlugs(SD_DIR)
+    .map(getSystemDesignTopic)
+    .filter((t): t is SystemDesignTopicDetail => Boolean(t))
+    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+}
+
 export function saveSystemDesignTopicMarkdown(
   slug: string,
   frontmatter: Partial<SystemDesignFrontmatter>,
-  markdownBody: string
-): SystemDesignTopicDetail | null {
+  docBody: string
+): boolean {
   const existing = getSystemDesignTopic(slug);
-  if (!existing) return null;
+  if (!existing) return false;
 
-  const today = getTodayDateString();
-  const nextData: Record<string, unknown> = {
+  const nextData: SystemDesignFrontmatter = {
     title: frontmatter.title ?? existing.title,
     status: frontmatter.status ?? existing.status,
-    lastPracticed: today,
+    lastPracticed: getTodayDateString(),
     summary: frontmatter.summary ?? existing.summary,
     resources: frontmatter.resources ?? existing.resources ?? [],
     githubUrl: frontmatter.githubUrl ?? existing.githubUrl ?? "",
     order: frontmatter.order ?? existing.order,
   };
 
-  const mdPath = path.join(SD_DIR, slug, "index.md");
-  fs.writeFileSync(mdPath, matter.stringify(markdownBody.trim() + "\n", nextData), "utf-8");
+  fs.writeFileSync(
+    path.join(SD_DIR, slug, "index.md"),
+    matter.stringify(docBody.trim() + "\n", nextData),
+    "utf-8"
+  );
 
   recordActivityEvent({
     type: "notes",
     category: "system-design",
     topicSlug: slug,
-    topicTitle: nextData.title as string,
+    topicTitle: nextData.title,
     title: `Updated notes: ${nextData.title}`,
     href: `/system-design/${slug}`,
     weight: 1,
   });
 
-  return getSystemDesignTopic(slug);
+  return true;
 }
 
-export function createSystemDesignTopic(
+export function reorderSystemDesignTopics(orderedSlugs: string[]): boolean {
+  if (!Array.isArray(orderedSlugs) || orderedSlugs.length === 0) return false;
+
+  orderedSlugs.forEach((slug, idx) => {
+    const mdPath = path.join(SD_DIR, slug, "index.md");
+    if (!fs.existsSync(mdPath)) return;
+    const parsed = matter(fs.readFileSync(mdPath, "utf-8"));
+    parsed.data.order = idx + 1;
+    fs.writeFileSync(mdPath, matter.stringify(parsed.content, parsed.data), "utf-8");
+  });
+
+  return true;
+}
+
+function createTopicBase(
+  kind: "dsa" | "system-design",
   title: string,
   summary: string
-): SystemDesignTopicDetail {
-  ensureDir(SD_DIR);
+): { slug: string; title: string } {
+  const isDsa = kind === "dsa";
+  const baseDir = isDsa ? DSA_DIR : SD_DIR;
   const slug = slugify(title) || `topic-${Date.now()}`;
-  const topicDir = path.join(SD_DIR, slug);
-  ensureDir(topicDir);
+  const topicDir = path.join(baseDir, slug);
+  fs.mkdirSync(topicDir, { recursive: true });
 
-  const existing = getSystemDesignTopics();
-  const today = getTodayDateString();
+  const order = listTopicSlugs(baseDir).length + 1;
+  const cleanTitle = title.trim();
   const frontmatter = {
-    title: title.trim(),
-    status: "Learning",
-    lastPracticed: today,
-    summary: summary.trim() || "Architecture notes, diagrams, and code links.",
-    resources: [],
-    githubUrl: "",
-    order: existing.length + 1,
+    title: cleanTitle,
+    status: "Learning" as TopicStatus,
+    lastPracticed: getTodayDateString(),
+    summary:
+      summary.trim() ||
+      (isDsa
+        ? "Handwritten notes, notes, problem tracker, and code."
+        : "Architecture notes, diagrams, and code links."),
+    ...(isDsa ? {} : { resources: [], githubUrl: "" }),
+    order,
   };
 
-  const body = `## Overview\n\nWrite your ${title.trim()} notes here. Paste images or drop \`.excalidraw\` diagrams anywhere in the editor.\n`;
+  const body = `<h2>Overview</h2><p>Start writing your ${cleanTitle} notes here.</p>\n`;
   fs.writeFileSync(path.join(topicDir, "index.md"), matter.stringify(body, frontmatter), "utf-8");
+
+  if (isDsa) {
+    for (const file of ["handwritten.json", "problems.json", "code.json"]) {
+      writeJson(path.join(topicDir, file), []);
+    }
+  }
 
   recordActivityEvent({
     type: "topic",
-    category: "system-design",
+    category: kind,
     topicSlug: slug,
-    topicTitle: frontmatter.title,
-    title: `Started topic: ${frontmatter.title}`,
-    href: `/system-design/${slug}`,
+    topicTitle: cleanTitle,
+    title: `Started topic: ${cleanTitle}`,
+    href: isDsa ? `/dsa/${slug}/notes` : `/system-design/${slug}`,
     weight: 2,
   });
 
-  return getSystemDesignTopic(slug)!;
+  return { slug, title: cleanTitle };
 }
 
-export function getSidebarData(): SidebarData {
-  return {
-    dsaTopics: getDsaTopics(),
-    systemDesignTopics: getSystemDesignTopics(),
-  };
+export function createDsaTopic(title: string, summary: string) {
+  return createTopicBase("dsa", title, summary);
 }
 
-export function getSearchIndex(): SearchItem[] {
+export function createSystemDesignTopic(title: string, summary: string) {
+  return createTopicBase("system-design", title, summary);
+}
+
+export function getSearchIndex(
+  dsaTopics = getDsaTopics(),
+  sdTopics = getSystemDesignTopics()
+): SearchItem[] {
   const items: SearchItem[] = [];
-  const dsaTopics = getDsaTopics();
 
   for (const topic of dsaTopics) {
     items.push({
-      id: `dsa-${topic.slug}`,
       title: topic.title,
       subtitle: `${topic.solvedCount}/${topic.totalProblems} problems • ${topic.status}`,
       category: "DSA",
       href: `/dsa/${topic.slug}/notes`,
     });
 
-    const detail = getDsaTopic(topic.slug);
-    if (detail) {
-      for (const prob of detail.problems) {
-        items.push({
-          id: `prob-${topic.slug}-${prob.id}`,
-          title: prob.title,
-          subtitle: `${topic.title} • ${prob.difficulty} • ${prob.status}`,
-          category: "Problem",
-          href: `/dsa/${topic.slug}/problems`,
-        });
-      }
-      for (const code of detail.codeFiles) {
-        items.push({
-          id: `code-${topic.slug}-${code.id}`,
-          title: code.filename,
-          subtitle: `${topic.title} • ${code.language}`,
-          category: "Code",
-          href: `/dsa/${topic.slug}/code`,
-        });
-      }
+    for (const prob of topic.problems) {
+      items.push({
+        title: prob.title,
+        subtitle: `${topic.title} • ${prob.difficulty} • ${prob.status}`,
+        category: "Problem",
+        href: `/dsa/${topic.slug}/problems#prob-${prob.id}`,
+      });
+    }
+
+    for (const code of topic.codeFiles) {
+      items.push({
+        title: code.filename,
+        subtitle: `${topic.title} • ${code.language}`,
+        category: "Code",
+        href: `/dsa/${topic.slug}/code#code-${code.id}`,
+      });
     }
   }
 
-  const sdTopics = getSystemDesignTopics();
   for (const topic of sdTopics) {
     items.push({
-      id: `sd-${topic.slug}`,
       title: topic.title,
       subtitle: `System Design • ${topic.status}`,
       category: "System Design",

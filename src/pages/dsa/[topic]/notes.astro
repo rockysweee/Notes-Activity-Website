@@ -26,7 +26,7 @@ const htmlContent = renderMarkdown(topic.content);
     )}
   </DsaHeader>
 
-  <article id="notes-rendered" class="prose-archival border border-[#d6d4cc] bg-[#faf9f5] p-6 md:p-8" set:html={htmlContent} />
+  <article id="notes-rendered" class="prose-archival border border-[#d6d4cc] bg-white p-6 md:p-10" set:html={htmlContent} />
 
   {isDev && (
     <NotesEditor

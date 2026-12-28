@@ -2,49 +2,39 @@
 ---
 
 <footer class="relative mt-12 w-full overflow-hidden select-none">
-  <!-- Seamless photo wrapper: top sky dissolves smoothly into #f4f3ee -->
   <div class="relative h-[320px] w-full sm:h-[400px] md:h-[460px]">
     <img
       src="/footer-horizon.jpg"
       alt="Mountain range at sunset"
       class="block h-full w-full object-cover object-bottom"
-      style="-webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.18) 20%, rgba(0,0,0,0.65) 45%, #000 72%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.18) 20%, rgba(0,0,0,0.65) 45%, #000 72%);"
       loading="lazy"
     />
 
-    <!-- Soft top haze to gently blend out background grid lines into the sunset sky -->
     <div
-      class="pointer-events-none absolute inset-x-0 top-0 h-32"
-      style="background: linear-gradient(to bottom, #f4f3ee 0%, rgba(244, 243, 238, 0.55) 42%, rgba(244, 243, 238, 0) 100%);"
+      class="pointer-events-none absolute inset-x-0 top-0 h-44"
+      style="background: linear-gradient(to bottom, #f7f5f0 0%, rgba(247, 245, 240, 0.72) 45%, rgba(247, 245, 240, 0) 100%);"
     ></div>
 
-    <!-- Minimalist footer bar nestled into the dark mountain silhouette -->
     <div class="absolute inset-x-0 bottom-0 px-4 py-4 font-mono text-[11px] text-[#d6cec6] md:px-8">
       <div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
-          <span class="inline-block h-2 w-2 bg-[#ff4400]"></span>
+          <span class="inline-block h-2 w-2 bg-[#d4622a]"></span>
           <span class="font-semibold text-[#faf9f5]">rockyswee</span>
           <span class="text-[#786e65]">·</span>
-          <span class="hidden sm:inline text-[#b8afa6]">DSA &amp; System Design Archive</span>
+          <span class="hidden text-[#b8afa6] sm:inline">DSA &amp; System Design Garden</span>
         </div>
 
         <div class="flex items-center gap-4">
-          <span class="text-[#9c9288]">Built with Astro</span>
-          <button
-            type="button"
-            id="back-to-top-btn"
-            class="border border-[#5c4c43] bg-[#120d0b]/80 px-2 py-0.5 text-[10px] text-[#faf9f5] transition-colors hover:border-[#ff4400] hover:bg-[#ff4400]"
+          <a href="https://github.com/rockysweee" target="_blank" rel="noopener noreferrer" class="text-[#b8afa6] hover:text-white">GitHub</a>
+          <a href="https://x.com/rockysweee" target="_blank" rel="noopener noreferrer" class="text-[#b8afa6] hover:text-white">X</a>
+          <a
+            href="#top"
+            class="border border-[#5c4c43] bg-[#120d0b]/80 px-2 py-0.5 text-[10px] text-[#faf9f5] transition-colors hover:border-[#d4622a] hover:bg-[#d4622a]"
           >
-            TOP [↑]
-          </button>
+            Top [↑]
+          </a>
         </div>
       </div>
     </div>
   </div>
 </footer>
-
-<script>
-  document.getElementById("back-to-top-btn")?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-</script>

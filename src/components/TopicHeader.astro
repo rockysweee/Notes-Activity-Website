@@ -1,0 +1,51 @@
+---
+import { STATUS_MARKS, type TopicStatus } from "../lib/types";
+
+interface Props {
+  category: string;
+  title: string;
+  status: TopicStatus;
+  summary?: string;
+  dateLabel?: string;
+  dateValue?: string;
+  tabs?: { label: string; href: string; active: boolean }[];
+}
+
+const { category, title, status, summary, dateLabel = "Updated", dateValue, tabs = [] } = Astro.props;
+const mark = STATUS_MARKS[status] ?? STATUS_MARKS["Learning"];
+---
+
+<div class="mb-8 border border-[#e2ddd3] bg-white p-5">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e2ddd3] pb-2.5">
+    <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+      <span class="bg-[#f0ede6] px-2 py-0.5 text-[#1f1e1b] border border-[#e2ddd3]">{category}</span>
+      <span class={`border bg-[#f7f5f0] px-2 py-0.5 ${mark.badgeCls}`}>
+        {mark.char} {status}
+      </span>
+      {dateValue && <span class="text-[#6e6a63]">{dateLabel}: {dateValue}</span>}
+    </div>
+    <slot name="action" />
+  </div>
+
+  <h1 class="text-3xl font-bold tracking-tight text-[#1f1e1b]">{title}</h1>
+  {summary && <p class="mt-1.5 text-sm text-[#6e6a63]">{summary}</p>}
+
+  {tabs.length > 0 && (
+    <nav class="mt-5 flex w-fit flex-wrap border border-[#d8d3c8] bg-[#f7f5f0] font-mono text-xs">
+      {tabs.map((tab, idx) => (
+        <a
+          href={tab.href}
+          class={`px-3 py-1.5 transition-colors ${idx > 0 ? "border-l border-[#d8d3c8]" : ""} ${
+            tab.active
+              ? "bg-[#1f1e1b] font-medium text-white"
+              : "text-[#4c4943] hover:bg-[#e7e2d8] hover:text-[#1f1e1b]"
+          }`}
+        >
+          {tab.label}
+        </a>
+      ))}
+    </nav>
+  )}
+
+  <slot name="links" />
+</div>

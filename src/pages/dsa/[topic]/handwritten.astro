@@ -1,0 +1,193 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import DsaHeader from "../../../components/DsaHeader.astro";
+import { getDsaTopic, getDsaTopics } from "../../../lib/content";
+
+export function getStaticPaths() {
+  return getDsaTopics().map((t) => ({ params: { topic: t.slug } }));
+}
+
+const { topic: slug } = Astro.params;
+const topic = getDsaTopic(slug!);
+if (!topic) return Astro.redirect("/");
+
+const isDev = import.meta.env.DEV;
+---
+
+<Layout title={`${topic.title} — Handwritten Notes | rockyswee`}>
+  <DsaHeader topic={topic} activeTab="handwritten">
+    {isDev && (
+      <div slot="action" class="flex items-center gap-2">
+        <input id="hw-file-input" type="file" accept="image/*" multiple class="hidden" />
+        <button type="button" id="hw-upload-btn" class="btn-sharp btn-sharp-primary">
+          + Add Paper Note
+        </button>
+      </div>
+    )}
+  </DsaHeader>
+
+  <section
+    id="hw-root"
+    data-slug={isDev ? topic.slug : undefined}
+    data-notes={isDev ? JSON.stringify(topic.handwrittenNotes) : undefined}
+  >
+    {isDev && (
+      <div
+        id="hw-dropzone"
+        class="mb-6 border border-dashed border-[#9c9a92] bg-[#faf9f5] px-4 py-5 text-center font-mono text-xs text-[#6e6d68] transition-colors"
+      >
+        Drag &amp; drop handwritten note photos here, or press <span class="font-semibold text-[#121211]">Ctrl+V</span> anywhere on this page
+      </div>
+    )}
+
+    {topic.handwrittenNotes.length === 0 ? (
+      <div class="border border-dashed border-[#9c9a92] bg-[#faf9f5] px-6 py-12 text-center">
+        <p class="font-mono text-xs font-semibold uppercase text-[#121211]">No handwritten notes yet</p>
+        <p class="mt-1 text-xs text-[#6e6d68]">
+          {isDev ? "Upload, drag & drop, or paste photos of your paper notes above." : "Handwritten note pages will appear here."}
+        </p>
+      </div>
+    ) : (
+      <div id="hw-list" class="space-y-8">
+        {topic.handwrittenNotes.map((item, idx) => (
+          <figure id={`hw-${item.id}`} class="bg-[#faf9f5]">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#6e6d68]">
+              <div class="flex items-center gap-2">
+                <span class="bg-[#121211] px-1.5 py-0.5 text-[10px] text-[#faf9f5]">
+                  P.{String(idx + 1).padStart(2, "0")}
+                </span>
+                <span class="text-[#121211]">{item.caption || `Page ${idx + 1}`}</span>
+                <span class="text-[#9c9a92]">· {item.addedAt}</span>
+              </div>
+
+              {isDev && (
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-hw-action="edit" data-hw-id={item.id} class="text-[11px] underline hover:text-[#121211]">Rename</button>
+                  <button type="button" data-hw-action="up" data-hw-id={item.id} class="px-1 hover:text-[#121211]" title="Move up">↑</button>
+                  <button type="button" data-hw-action="down" data-hw-id={item.id} class="px-1 hover:text-[#121211]" title="Move down">↓</button>
+                  <button type="button" data-hw-action="del" data-hw-id={item.id} class="px-1 hover:text-[#ff4400]" title="Delete">[×]</button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              class="zoomable-img-btn block w-full cursor-zoom-in text-left"
+              data-img-src={item.url}
+              data-img-alt={item.caption || `Page ${idx + 1}`}
+            >
+              <img src={item.url} alt={item.caption || `Handwritten note page ${idx + 1}`} class="block h-auto w-full object-contain" loading="lazy" />
+            </button>
+          </figure>
+        ))}
+      </div>
+    )}
+  </section>
+
+  <script>
+    import type { HandwrittenNoteItem } from "../../../lib/types";
+
+    if (import.meta.env.DEV) {
+      const root = document.getElementById("hw-root");
+      if (root?.dataset.notes) {
+        const slug = root.dataset.slug || "";
+        const notes: HandwrittenNoteItem[] = JSON.parse(root.dataset.notes);
+        const fileInput = document.getElementById("hw-file-input") as HTMLInputElement | null;
+        const uploadBtn = document.getElementById("hw-upload-btn");
+        const dropzone = document.getElementById("hw-dropzone");
+
+        async function saveNotes(next: HandwrittenNoteItem[], addedItems: HandwrittenNoteItem[] = []) {
+          const res = await fetch(`/api/dsa/${slug}/handwritten`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ notes: next, addedItems }),
+          });
+          if (res.ok) window.location.reload();
+        }
+
+        async function uploadFiles(fileList: File[]) {
+          const images = fileList.filter((f) => f.type.startsWith("image/"));
+          if (!images.length) return;
+          if (uploadBtn) uploadBtn.textContent = "Uploading...";
+          const today = new Date().toISOString().slice(0, 10);
+          const added: HandwrittenNoteItem[] = [];
+          try {
+            for (const file of images) {
+              const fd = new FormData();
+              fd.append("file", file);
+              const res = await fetch("/api/upload", { method: "POST", body: fd });
+              if (!res.ok) continue;
+              const { url } = await res.json();
+              const cleanName = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+              added.push({
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                url,
+                caption: cleanName || `Page ${notes.length + added.length + 1}`,
+                addedAt: today,
+              });
+            }
+            if (added.length) await saveNotes([...notes, ...added], added);
+          } finally {
+            if (uploadBtn) uploadBtn.textContent = "+ Add Paper Note";
+          }
+        }
+
+        uploadBtn?.addEventListener("click", () => fileInput?.click());
+        fileInput?.addEventListener("change", async () => {
+          const list = Array.from(fileInput.files ?? []);
+          fileInput.value = "";
+          await uploadFiles(list);
+        });
+
+        dropzone?.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropzone.classList.add("border-[#ff4400]", "bg-[#eceae3]");
+        });
+        dropzone?.addEventListener("dragleave", () => {
+          dropzone.classList.remove("border-[#ff4400]", "bg-[#eceae3]");
+        });
+        dropzone?.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("border-[#ff4400]", "bg-[#eceae3]");
+          await uploadFiles(Array.from(e.dataTransfer?.files ?? []));
+        });
+
+        window.addEventListener("paste", async (e) => {
+          const tag = (e.target as HTMLElement)?.tagName;
+          if (tag === "INPUT" || tag === "TEXTAREA") return;
+          const files = Array.from(e.clipboardData?.items ?? [])
+            .filter((i) => i.type.startsWith("image/"))
+            .map((i) => i.getAsFile())
+            .filter((f): f is File => Boolean(f));
+          if (files.length) {
+            e.preventDefault();
+            await uploadFiles(files);
+          }
+        });
+
+        document.getElementById("hw-list")?.addEventListener("click", async (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-hw-action]");
+          if (!btn) return;
+          const id = btn.dataset.hwId;
+          const action = btn.dataset.hwAction;
+          const idx = notes.findIndex((n) => n.id === id);
+          if (idx === -1) return;
+
+          if (action === "edit") {
+            const caption = window.prompt("Caption for this note page:", notes[idx].caption || "");
+            if (caption === null) return;
+            await saveNotes(notes.map((n, i) => (i === idx ? { ...n, caption: caption.trim() } : n)));
+          } else if (action === "up" || action === "down") {
+            const swap = action === "up" ? idx - 1 : idx + 1;
+            if (swap < 0 || swap >= notes.length) return;
+            const next = [...notes];
+            [next[idx], next[swap]] = [next[swap], next[idx]];
+            await saveNotes(next);
+          } else if (action === "del") {
+            await saveNotes(notes.filter((n) => n.id !== id));
+          }
+        });
+      }
+    }
+  </script>
+</Layout>

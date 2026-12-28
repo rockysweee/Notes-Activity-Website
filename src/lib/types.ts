@@ -1,9 +1,16 @@
 export type TopicStatus = "Not Started" | "Learning" | "Needs Revision" | "Solid";
 
+export const STATUS_MARKS: Record<TopicStatus, { char: string; cls: string; badgeCls: string }> = {
+  Solid: { char: "■", cls: "text-[#0d9448]", badgeCls: "border-[#0d9448] text-[#0d9448]" },
+  Learning: { char: "◧", cls: "text-[#ff4400]", badgeCls: "border-[#ff4400] text-[#ff4400]" },
+  "Needs Revision": { char: "◩", cls: "text-amber-600", badgeCls: "border-amber-600 text-amber-700" },
+  "Not Started": { char: "□", cls: "text-[#9c9a92]", badgeCls: "border-[#9c9a92] text-[#6e6d68]" },
+};
+
 export interface ActivityEvent {
   id: string;
   date: string; // YYYY-MM-DD
-  type: "problem" | "notes" | "code" | "topic";
+  type: "problem" | "notes" | "code" | "handwritten" | "topic";
   category: "dsa" | "system-design";
   topicSlug: string;
   topicTitle: string;
@@ -11,6 +18,13 @@ export interface ActivityEvent {
   href: string;
   weight: number;
   timestamp: string;
+}
+
+export interface HandwrittenNoteItem {
+  id: string;
+  url: string;
+  caption?: string;
+  addedAt: string;
 }
 
 export interface ProblemItem {
@@ -33,7 +47,7 @@ export interface CodeFileItem {
   updatedAt: string;
 }
 
-export interface DsaTopicFrontmatter {
+export interface BaseTopicFrontmatter {
   title: string;
   status: TopicStatus;
   lastPracticed: string;
@@ -41,17 +55,19 @@ export interface DsaTopicFrontmatter {
   order: number;
 }
 
-export interface DsaTopicSummary extends DsaTopicFrontmatter {
+export interface DsaTopicSummary extends BaseTopicFrontmatter {
   slug: string;
   solvedCount: number;
   totalProblems: number;
   codeCount: number;
+  handwrittenCount: number;
 }
 
 export interface DsaTopicDetail extends DsaTopicSummary {
   content: string;
   problems: ProblemItem[];
   codeFiles: CodeFileItem[];
+  handwrittenNotes: HandwrittenNoteItem[];
 }
 
 export interface ResourceLink {
@@ -59,31 +75,17 @@ export interface ResourceLink {
   url: string;
 }
 
-export interface SystemDesignFrontmatter {
-  title: string;
-  status: TopicStatus;
-  lastPracticed: string;
-  summary: string;
+export interface SystemDesignFrontmatter extends BaseTopicFrontmatter {
   resources?: ResourceLink[];
   githubUrl?: string;
-  order: number;
 }
 
-export interface SystemDesignTopicSummary extends SystemDesignFrontmatter {
+export interface SystemDesignTopicDetail extends SystemDesignFrontmatter {
   slug: string;
-}
-
-export interface SystemDesignTopicDetail extends SystemDesignTopicSummary {
   content: string;
 }
 
-export interface SidebarData {
-  dsaTopics: DsaTopicSummary[];
-  systemDesignTopics: SystemDesignTopicSummary[];
-}
-
 export interface SearchItem {
-  id: string;
   title: string;
   subtitle: string;
   category: "DSA" | "Problem" | "Code" | "System Design";
